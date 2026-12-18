@@ -64,6 +64,8 @@ public final class FxWorkspace extends Application {
     private final javafx.scene.shape.Rectangle marquee=new javafx.scene.shape.Rectangle();
     private final StackPane tileLayer=new StackPane(tileScroll,marquee);private final javafx.scene.shape.Rectangle listMarquee=new javafx.scene.shape.Rectangle();private final StackPane listLayer=new StackPane(files,listMarquee);private final VBox listSurface=new VBox(4);private final javafx.beans.property.DoubleProperty[] columnWeights={new javafx.beans.property.SimpleDoubleProperty(.43),new javafx.beans.property.SimpleDoubleProperty(.22),new javafx.beans.property.SimpleDoubleProperty(.18),new javafx.beans.property.SimpleDoubleProperty(.17)};private final javafx.beans.property.BooleanProperty[] columnVisible={new javafx.beans.property.SimpleBooleanProperty(true),new javafx.beans.property.SimpleBooleanProperty(true),new javafx.beans.property.SimpleBooleanProperty(true),new javafx.beans.property.SimpleBooleanProperty(true)};private Timeline marqueeScroll;private Point2D marqueePointer;private boolean listMarqueeActive;
     private Point2D marqueeOrigin; private Set<Path> marqueeBase=Set.of(); private boolean marqueeToggle, marqueeDragging;
+    private Set<Integer> listMarqueeBase=Set.of();private int listMarqueeAnchor=-1;private double listMarqueeOffset;
+    private boolean listSelectionBatch;
     private final PauseTransition statusTimer=new PauseTransition(Duration.seconds(4));
     private final List<String> notifications=new ArrayList<>();
     private final Deque<String> technicalQueue=new ArrayDeque<>();private final Label technicalDisplay=new Label();private boolean technicalWasBusy;
@@ -368,7 +370,7 @@ public final class FxWorkspace extends Application {
     private void enqueueAttachment(Homework h,Homework.Attachment a,boolean mine){enqueueAttachment(h,a,mine,new DownloadBatch(1));}
     private void enqueueAttachment(Homework h,Homework.Attachment a,boolean mine,DownloadBatch batch){var ws=store;var src=source;boolean r=rename.isSelected(),g=grouping.isSelected();Object gate=mutationGate;var outcome=new java.util.concurrent.atomic.AtomicReference<String>();var counted=new java.util.concurrent.atomic.AtomicBoolean();Runnable finished=()->{if(!counted.compareAndSet(false,true))return;String result=outcome.get();if(result==null)batch.failed++;else if(result.startsWith("Скачано:"))batch.downloaded++;else{batch.skipped++;batch.names.add(result);}if(--batch.pending==0&&!closed&&store==ws)showNotice(batch.summary());};DownloadCenter.Job job=DownloadCenter.INSTANCE.submit("Академия ТОП",a.name().isBlank()?h.title():a.name(),ws.root,()->{synchronized(gate){outcome.set(null);outcome.set(ws.download(src,h,a,mine,r,g));if(!outcome.get().startsWith("Скачано:"))DownloadCenter.skipped();return ws.attachmentPath(h,a,mine);}},p->{if(!closed&&store==ws){scan();scanSecond();}finished.run();},true);job.failed=e->{finished.run();if(!closed&&store==ws)status.setText(UiLanguage.text("Ошибка загрузки: ")+e.getMessage());};job.state.addListener((o,old,state)->{if(state==DownloadCenter.State.CANCELLED)finished.run();});}
     private void download(List<Homework> list,boolean mine){if(busy||store==null)return;if(offlineProfile||source==null&&!Boolean.getBoolean("jw.demo")){UiLanguage.display(status,"Для загрузки войдите в Академию ТОП");return;}int n=list.stream().mapToInt(h->(mine?h.studentFiles():h.teacherFiles()).size()).sum();if(n==0){UiLanguage.display(status,"Нет доступных вложений");return;}DownloadBatch batch=new DownloadBatch(n);for(var h:list)for(var a:mine?h.studentFiles():h.teacherFiles())enqueueAttachment(h,a,mine,batch);status.setText(UiLanguage.text("В очереди: ")+n);}
-    private Node filesPage(){VBox v=base("Директории","Учебные материалы и ваши работы на диске");v.getChildren().remove(1);directoryPage=v;v.getStyleClass().add("files-page");v.setSpacing(8);UiLanguage.prompt(fileSearch,"Поиск в папке");fileSearch.setOnAction(e->globalSearch());fileSearch.setTooltip(UiLanguage.tooltip("Поиск в текущей папке. Enter — искать по всей рабочей среде."));fileSearch.setId("file-search");fileSearch.getStyleClass().add("file-search");sizeControl(fileSearch);fileSearch.setMinWidth(80);HBox.setHgrow(fileSearch,Priority.ALWAYS);HBox toolbar=fileNavigation=row(iconOnly("Назад","chevron-left",()->history(back,forward)),iconOnly("Вперёд","chevron-right",()->history(forward,back)),iconOnly("Вверх","arrow-up",()->{if(current!=null&&!current.equals(store.root))go(current.getParent());}));StackPane path=breadcrumbBar();HBox.setHgrow(path,Priority.ALWAYS);HBox.setHgrow(fileSearch,Priority.ALWAYS);fileSearch.setVisible(false);fileSearch.setManaged(false);Button searchToggle=iconOnly("Поиск в папке","search",()->{boolean show=!fileSearch.isVisible();fileSearch.setManaged(show);fileSearch.setVisible(show);if(show)fileSearch.requestFocus();else fileSearch.clear();});toolbar.getChildren().addAll(path,fileSearch,searchToggle);toolbar.setId("file-navigation");toolbar.getStyleClass().add("file-navigation");ScrollPane tabScroll=new ScrollPane(tabsBar);tabScroll.setFitToHeight(true);tabScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);tabScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);tabScroll.setPrefViewportHeight(38);tabScroll.setMaxHeight(50);v.getChildren().addAll(tabScroll,toolbar);tabsBar.setAlignment(Pos.CENTER_LEFT);breadcrumbs.setAlignment(Pos.CENTER_LEFT);address.getStyleClass().add("muted");fileSort.getItems().addAll("Имя","Тип","Размер","Дата изменения");fileSort.setValue("Имя");fileSort.setId("file-sort");UiLanguage.choices(fileSort,key->key);UiLanguage.choices(groupingMode,key->key);UiLanguage.choices(tagFilter,key->Set.of("Все метки","Без метки","Зелёная","Жёлтая","Оранжевая","Синяя","Красная","Фиолетовая","Серая").contains(key)?key:null);sizeControl(fileSort);sizeControl(groupingMode);descending.setId("file-descending");fileSort.valueProperty().addListener((o,a,b)->scan(false));descending.selectedProperty().addListener((o,a,b)->scan(false));groupingMode.getItems().addAll("Без групп","По типу","По дате","По размеру","По имени");groupingMode.setValue("Без групп");groupingMode.valueProperty().addListener((o,a,b)->{collapsedGroups.clear();scan(false);renderFiles(lastEntries);renderSecond();});groupVisibility.setVisible(false);groupVisibility.managedProperty().bind(groupVisibility.visibleProperty());MorphMenuSkin.install(groupVisibility,()->theme,animations);groupVisibility.setOnShowing(e->refreshGroups());tagFilter.getItems().setAll("Все метки","Важно","На проверке","Выполнено","Сдать сегодня","Без метки");tagFilter.setValue("Все метки");sizeControl(tagFilter);tagFilter.valueProperty().addListener((o,a,b)->{renderFiles(lastEntries);renderSecond();});files.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);files.getStyleClass().addAll("file-list","zebra-list");files.setCellFactory(l->new ListCell<>(){protected void updateItem(FileEntry item,boolean empty){super.updateItem(item,empty);setText(null);setPrefHeight(Region.USE_COMPUTED_SIZE);if(empty||item==null)setGraphic(null);else setGraphic(fileRow(item));pseudoClassStateChanged(CUT,!empty&&item!=null&&cut&&clipboard.contains(item.path()));} {setContentDisplay(ContentDisplay.GRAPHIC_ONLY);setOnMousePressed(e->{if(e.getButton()==MouseButton.SECONDARY&&!isEmpty()&&!isSelected())files.getSelectionModel().clearAndSelect(getIndex());});installDrag(this,()->isEmpty()?null:getItem());}});listSurface.getStyleClass().add("file-surface");listSurface.getChildren().setAll(fileHeader(),listLayer);VBox.setVgrow(listLayer,Priority.ALWAYS);listLayer.setMinHeight(0);files.setMinHeight(0);files.getSelectionModel().getSelectedItems().addListener((javafx.collections.ListChangeListener<FileEntry>)c->updateFileSummary());files.setOnMouseClicked(e->{if(e.getClickCount()==2)open();});tiles.getStyleClass().add("file-surface");tileScroll.getStyleClass().add("file-tile-scroll");tiles.setPadding(new Insets(10));tiles.setHgap(9);tiles.setVgap(9);tiles.setPrefTileWidth(166);tiles.setPrefTileHeight(124);tileScroll.setFitToWidth(true);tiles.attach(tileScroll);fileView.setFocusTraversable(true);fileView.getChildren().add(tileLayer);VBox.setVgrow(fileView,Priority.ALWAYS);MenuButton createMenu=UiLanguage.localized(new MenuButton("",Icons.icon("plus")),"Создать");sizeControl(createMenu);createMenu.setId("create-menu");MorphMenuSkin.install(createMenu,()->theme,animations);createMenu.setOnShowing(e->createMenu.getItems().setAll(creationItems()));createMenu.getItems().setAll(creationItems());
+    private Node filesPage(){VBox v=base("Директории","Учебные материалы и ваши работы на диске");v.getChildren().remove(1);directoryPage=v;v.getStyleClass().add("files-page");v.setSpacing(8);UiLanguage.prompt(fileSearch,"Поиск в папке");fileSearch.setOnAction(e->globalSearch());fileSearch.setTooltip(UiLanguage.tooltip("Поиск в текущей папке. Enter — искать по всей рабочей среде."));fileSearch.setId("file-search");fileSearch.getStyleClass().add("file-search");sizeControl(fileSearch);fileSearch.setMinWidth(80);HBox.setHgrow(fileSearch,Priority.ALWAYS);HBox toolbar=fileNavigation=row(iconOnly("Назад","chevron-left",()->history(back,forward)),iconOnly("Вперёд","chevron-right",()->history(forward,back)),iconOnly("Вверх","arrow-up",()->{if(current!=null&&!current.equals(store.root))go(current.getParent());}));StackPane path=breadcrumbBar();HBox.setHgrow(path,Priority.ALWAYS);HBox.setHgrow(fileSearch,Priority.ALWAYS);fileSearch.setVisible(false);fileSearch.setManaged(false);Button searchToggle=iconOnly("Поиск в папке","search",()->{boolean show=!fileSearch.isVisible();fileSearch.setManaged(show);fileSearch.setVisible(show);if(show)fileSearch.requestFocus();else fileSearch.clear();});toolbar.getChildren().addAll(path,fileSearch,searchToggle);toolbar.setId("file-navigation");toolbar.getStyleClass().add("file-navigation");ScrollPane tabScroll=new ScrollPane(tabsBar);tabScroll.setFitToHeight(true);tabScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);tabScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);tabScroll.setPrefViewportHeight(38);tabScroll.setMaxHeight(50);v.getChildren().addAll(tabScroll,toolbar);tabsBar.setAlignment(Pos.CENTER_LEFT);breadcrumbs.setAlignment(Pos.CENTER_LEFT);address.getStyleClass().add("muted");fileSort.getItems().addAll("Имя","Тип","Размер","Дата изменения");fileSort.setValue("Имя");fileSort.setId("file-sort");UiLanguage.choices(fileSort,key->key);UiLanguage.choices(groupingMode,key->key);UiLanguage.choices(tagFilter,key->Set.of("Все метки","Без метки","Зелёная","Жёлтая","Оранжевая","Синяя","Красная","Фиолетовая","Серая").contains(key)?key:null);sizeControl(fileSort);sizeControl(groupingMode);descending.setId("file-descending");fileSort.valueProperty().addListener((o,a,b)->scan(false));descending.selectedProperty().addListener((o,a,b)->scan(false));groupingMode.getItems().addAll("Без групп","По типу","По дате","По размеру","По имени");groupingMode.setValue("Без групп");groupingMode.valueProperty().addListener((o,a,b)->{collapsedGroups.clear();scan(false);renderFiles(lastEntries);renderSecond();});groupVisibility.setVisible(false);groupVisibility.managedProperty().bind(groupVisibility.visibleProperty());MorphMenuSkin.install(groupVisibility,()->theme,animations);groupVisibility.setOnShowing(e->refreshGroups());tagFilter.getItems().setAll("Все метки","Важно","На проверке","Выполнено","Сдать сегодня","Без метки");tagFilter.setValue("Все метки");sizeControl(tagFilter);tagFilter.valueProperty().addListener((o,a,b)->{renderFiles(lastEntries);renderSecond();});files.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);files.getStyleClass().addAll("file-list","zebra-list");files.setCellFactory(l->new ListCell<>(){protected void updateItem(FileEntry item,boolean empty){super.updateItem(item,empty);setText(null);setPrefHeight(Region.USE_COMPUTED_SIZE);if(empty||item==null)setGraphic(null);else setGraphic(fileRow(item));pseudoClassStateChanged(CUT,!empty&&item!=null&&cut&&clipboard.contains(item.path()));} {setContentDisplay(ContentDisplay.GRAPHIC_ONLY);setOnMousePressed(e->{if(e.getButton()==MouseButton.SECONDARY&&!isEmpty()&&!isSelected())files.getSelectionModel().clearAndSelect(getIndex());});installDrag(this,()->isEmpty()?null:getItem());}});listSurface.getStyleClass().add("file-surface");listSurface.getChildren().setAll(fileHeader(),listLayer);VBox.setVgrow(listLayer,Priority.ALWAYS);listLayer.setMinHeight(0);files.setMinHeight(0);files.getSelectionModel().getSelectedItems().addListener((javafx.collections.ListChangeListener<FileEntry>)c->{if(!listSelectionBatch)updateFileSummary();});files.setOnMouseClicked(e->{if(e.getClickCount()==2)open();});tiles.getStyleClass().add("file-surface");tileScroll.getStyleClass().add("file-tile-scroll");tiles.setPadding(new Insets(10));tiles.setHgap(9);tiles.setVgap(9);tiles.setPrefTileWidth(166);tiles.setPrefTileHeight(124);tileScroll.setFitToWidth(true);tiles.attach(tileScroll);fileView.setFocusTraversable(true);fileView.getChildren().add(tileLayer);VBox.setVgrow(fileView,Priority.ALWAYS);MenuButton createMenu=UiLanguage.localized(new MenuButton("",Icons.icon("plus")),"Создать");sizeControl(createMenu);createMenu.setId("create-menu");MorphMenuSkin.install(createMenu,()->theme,animations);createMenu.setOnShowing(e->createMenu.getItems().setAll(creationItems()));createMenu.getItems().setAll(creationItems());
         selectionBar.setAlignment(Pos.CENTER_LEFT);selectionBar.getStyleClass().add("selection-bar");selectionBar.getChildren().addAll(fileSummary,localizedButton("Копировать","copy",()->clip(false)),localizedButton("Вырезать","scissors",()->clip(true)),localizedButton("В корзину","trash-2",this::trash),localizedButton("×",null,this::clearSelection));HBox.setHgrow(fileSummary,Priority.ALWAYS);fileSummary.setMaxWidth(Double.MAX_VALUE);selectionBar.setVisible(false);selectionBar.setManaged(false);
         fileView.addEventFilter(DragEvent.DRAG_OVER,e->{
             if(canDetachHere(e)){e.acceptTransferModes(TransferMode.MOVE);e.consume();}
@@ -736,8 +738,9 @@ public final class FxWorkspace extends Application {
             var linked=profileInfo==null?List.<Map.Entry<String,String>>of():profileInfo.accounts().entrySet().stream().filter(a->a.getKey().startsWith(provider.name()+":")).toList();
             boolean manageable=store!=null&&!foreignComputer&&CloudProfiles.managed(cloudBase(),store.root);
             if(linked.isEmpty()){
-                if(foreignComputer)continue;
-                Button add=localizedButton((manageable?"Подключить ":"Войти через ")+provider.identity,null,()->cloudSignIn(provider,false,manageable));
+                boolean link=manageable||foreignComputer;
+                Button add=localizedButton((link?"Подключить ":"Войти через ")+provider.identity,null,()->cloudSignIn(provider,foreignComputer,link));
+                add.setId("connect-account-"+provider.name());
                 add.setGraphic(ServiceMarks.mark(provider,false,19));profileConnectionsPane.getChildren().add(add);continue;
             }
             for(var entry:linked){
@@ -832,22 +835,28 @@ public final class FxWorkspace extends Application {
         try{opened.get(15,java.util.concurrent.TimeUnit.SECONDS);}catch(InterruptedException ex){opened.cancel(false);Thread.currentThread().interrupt();throw new IllegalStateException("Авторизация отменена",ex);}catch(Exception ex){opened.cancel(false);throw new IllegalStateException("Не удалось открыть системный браузер",ex);}
     }
     private Path cloudBase(){return WorkspaceBrand.root(prefs,false).toAbsolutePath().normalize();}
-    private record CloudLogin(Session session,CloudDrive drive,CloudOAuth.Provider provider){}
+    private record CloudLogin(Session session,CloudDrive drive,CloudOAuth.Provider provider,OrbitaProfile linkedProfile){}
     private void cloudSignIn(CloudOAuth.Provider provider,boolean temporary,boolean link){cloudSignIn(provider,temporary,link,null);}
     private void cloudSignIn(CloudOAuth.Provider provider,boolean temporary,boolean link,Boolean restoreRequested){
         if(busy||!canChangeProfile())return;
         if(!link&&store!=null&&(source!=null||offlineProfile||externalProfile||foreignComputer)){showNotice("Сначала выйдите из текущего профиля");return;}
-        var identityConfig=CloudOAuth.Config.load(provider,CloudOAuth.Purpose.IDENTITY);var diskConfig=CloudOAuth.Config.load(provider,CloudOAuth.Purpose.DRIVE);if(!identityConfig.configured()){showNotice("OAuth-клиент "+provider.identity+" не зарегистрирован в сборке");return;}
+        var identityConfig=CloudOAuth.Config.load(provider,CloudOAuth.Purpose.IDENTITY);var diskConfig=CloudOAuth.Config.load(provider,CloudOAuth.Purpose.DRIVE);if(!identityConfig.configured()){loginFailure(identityConfig.configurationMessage());return;}
         Path base=cloudBase();WorkspaceStore previous=store;
-        if(link&&(previous==null||foreignComputer||!CloudProfiles.managed(base,previous.root))){showNotice("Связывание доступно для постоянного профиля аккаунта");return;}
-        if(link&&!confirm("Связать аккаунты?","Вход через выбранный аккаунт будет открывать этот же локальный профиль. Файлы не объединяются автоматически."))return;
-        boolean restore=diskConfig.configured()&&(restoreRequested!=null?restoreRequested:confirm("Восстановление облачного профиля","Подключить "+provider.disk+"? Орбита сможет найти ваши настройки, заметки и сохранённый вход в Академию. Не удаляйте служебную папку Орбиты на диске, иначе восстановить данные на другом компьютере не получится. Если выберете «Нет», подключится только аккаунт."));
+        boolean guestLink=link&&foreignComputer;
+        if(link&&(previous==null||!guestLink&&!CloudProfiles.managed(base,previous.root))){showNotice("Связывание доступно для постоянного профиля аккаунта");return;}
+        if(link&&!confirm(guestLink?"Подключить аккаунт на время сеанса?":"Связать аккаунты?",guestLink?"Текущий вход в Академию и файлы сохранятся. Google или Яндекс будут доступны только до выхода; постоянная связь и токены не сохраняются.":"Вход через выбранный аккаунт будет открывать этот же локальный профиль. Файлы не объединяются автоматически."))return;
+        boolean restore=diskConfig.configured()&&(restoreRequested!=null?restoreRequested:confirm(guestLink?"Подключить облачный диск":"Восстановление облачного профиля",guestLink?"Подключить "+provider.disk+" на время этого сеанса? Если выберете «Нет», подключится только аккаунт.":"Подключить "+provider.disk+"? Орбита сможет найти ваши настройки, заметки и сохранённый вход в Академию. Не удаляйте служебную папку Орбиты на диске, иначе восстановить данные на другом компьютере не получится. Если выберете «Нет», подключится только аккаунт."));
+        OrbitaProfile currentProfile=profileInfo;
         var config=restore?diskConfig:identityConfig;var archive=archiveEngine();var oauthCancel=new java.util.concurrent.atomic.AtomicBoolean();
         if(activeLoginView!=null&&!link)activeLoginView.pending("Завершите вход через "+provider.identity+" в браузере.",true);
         work("Вход через "+provider.identity+"…",()->{
             Files.createDirectories(base);var token=CloudOAuth.authorize(config,this::openOAuthBrowser,oauthCancel::get);var id=CloudOAuth.identity(config,token);CloudOAuth.checkCancelled(oauthCancel::get);Platform.runLater(()->noticeCancel.setVisible(false));
-            if(link){if(restore)prepareDrive(new CloudDrive(config,token));CloudProfiles.link(base,previous.root,provider,id.id());OrbitaProfile.open(previous.root).bind(provider,id.id(),id.name()).save(previous.root);if(restore)try{CloudProfiles.save(previous.root,provider,token,false);}catch(Exception ignored){}
-                return new CloudLogin(null,restore?new CloudDrive(config,token):null,provider);}
+            if(link){
+                CloudDrive drive=restore?new CloudDrive(config,token):null;
+                if(!guestLink&&drive!=null)prepareDrive(drive);
+                OrbitaProfile linked=CloudProfiles.attachIdentity(base,previous.root,currentProfile,provider,id,guestLink);
+                if(!guestLink&&restore)try{CloudProfiles.save(previous.root,provider,token,false);}catch(Exception ignored){}
+                return new CloudLogin(null,drive,provider,linked);}
             Path profile=CloudProfiles.resolve(base,provider,id.id());if(temporary){Path folder=base.resolve("Temporary");Files.createDirectories(folder);profile=folder.resolve("session-"+UUID.randomUUID());}
             CloudDrive drive=restore?new CloudDrive(config,token):null;
             if(drive!=null&&!temporary)prepareDrive(drive);
@@ -880,19 +889,19 @@ public final class FxWorkspace extends Application {
                     if(folders.isPresent())src=CloudAcademyCredentials.restore(CloudAcademyCredentials.cloud(primary,folders.get().system()),bound,ws.root,temporary);
                 }
             }catch(Exception ex){Platform.runLater(()->showNotice("Войдите в журнал на этом компьютере или разблокируйте сохранённый вход в настройках диска."));}
-            return new CloudLogin(new Session(ws,src,tasks,src==null&&(!tasks.isEmpty()||AcademySessionStore.available(ws.root))),drive,provider);
-        },result->{if(link){if(result.drive()!=null){cloudDrives.put(provider,result.drive());refreshCloudLabels();}try{profileInfo=OrbitaProfile.open(previous.root);}catch(Exception ex){error(ex);}refreshAccountSettings();showNotice("Аккаунт связан с профилем");return;}Session session=result.session();foreignComputer=temporary;prefs.putBoolean("welcomeCompleted",true);if(temporary)prefs.remove("lastProfileRoot");else prefs.put("lastProfileRoot",session.store().root.toString());install(session);if(result.drive()!=null){cloudDrives.put(provider,result.drive());refreshCloudLabels();}show("Директории");if(session.source()!=null)Platform.runLater(this::sync);else Platform.runLater(this::offerAcademy);},ex->{if(activeLoginView!=null&&!link)loginFailure(oauthCancel.get()?"Авторизация отменена. Выберите способ входа.":"Не удалось завершить вход через "+provider.identity+". Проверьте доступ и повторите попытку.");else if(ex instanceof java.io.InterruptedIOException&&oauthCancel.get())showNotice("Авторизация отменена");else error(ex);});
+            return new CloudLogin(new Session(ws,src,tasks,src==null&&(!tasks.isEmpty()||AcademySessionStore.available(ws.root))),drive,provider,null);
+        },result->{if(link){if(store!=previous)return;profileInfo=result.linkedProfile();if(result.drive()!=null)cloudDrives.put(provider,result.drive());refreshCloudLabels();showNotice(guestLink?"Аккаунт подключён на время гостевого сеанса":"Аккаунт связан с профилем");return;}Session session=result.session();foreignComputer=temporary;prefs.putBoolean("welcomeCompleted",true);if(temporary)prefs.remove("lastProfileRoot");else prefs.put("lastProfileRoot",session.store().root.toString());install(session);if(result.drive()!=null){cloudDrives.put(provider,result.drive());refreshCloudLabels();}show("Директории");if(session.source()!=null)Platform.runLater(this::sync);else Platform.runLater(this::offerAcademy);},ex->{if(activeLoginView!=null&&!link)loginFailure(oauthCancel.get()?"Авторизация отменена. Выберите способ входа.":ex instanceof CloudOAuth.TokenFailure?ex.getMessage():"Не удалось завершить вход через "+provider.identity+". Проверьте доступ и повторите попытку.");else if(ex instanceof java.io.InterruptedIOException&&oauthCancel.get())showNotice("Авторизация отменена");else error(ex);});
         cancellation=oauthCancel;noticeCancel.setDisable(false);noticeCancel.setVisible(true);
     }
     private void offerAcademy(){if(source!=null||loginPageVisible)return;if(confirm("Подключите учебный журнал","Для использования заданий, оценок, сроков сдачи и материалов преподавателей войдите с логином и паролем электронного журнала Академии ТОП. Подключить сейчас?"))login();}
-    private void refreshCloudLabels(){if(accountSettingsPane!=null)refreshAccountSettings();for(var p:cloudLabels.keySet()){CloudDrive drive=cloudDrives.get(p);boolean configured=CloudOAuth.Config.load(p,CloudOAuth.Purpose.DRIVE).configured();boolean saved=store!=null&&!foreignComputer&&Files.isRegularFile(CloudProfiles.tokenFile(store.root,p),LinkOption.NOFOLLOW_LINKS);cloudLabels.get(p).setText(drive!=null?"Подключён":!configured?"Нужна регистрация OAuth-клиента":saved?"Сохранённая сессия    подключить":"Не подключён");}}
+    private void refreshCloudLabels(){if(accountSettingsPane!=null)refreshAccountSettings();for(var p:cloudLabels.keySet()){CloudDrive drive=cloudDrives.get(p);boolean configured=CloudOAuth.Config.load(p,CloudOAuth.Purpose.DRIVE).configured();boolean saved=store!=null&&!foreignComputer&&Files.isRegularFile(CloudProfiles.tokenFile(store.root,p),LinkOption.NOFOLLOW_LINKS);cloudLabels.get(p).setText(drive!=null?"Подключён":!configured?"Требуется конфигурация OAuth приложения":saved?"Сохранённая сессия    подключить":"Не подключён");}}
     private Node cloudSettings(){
         VBox v=new VBox(16);Label info=label("Вход в профиль и доступ к файлам - отдельные разрешения. Подключение диска не заменяет локальные данные.","muted");info.setWrapText(true);v.getChildren().add(info);
         v.getChildren().add(localizedButton("Управление аккаунтами",null,this::openProfileSettings));
         for(var p:CloudOAuth.Provider.values()){
             Label state=label("Не подключён","muted");cloudLabels.put(p,state);
             Button connect=localizedButton("Подключить диск",null,()->cloudConnect(p)),disconnect=localizedButton("Отключить диск",null,()->cloudDisconnect(p)),quota=localizedButton("Объём",null,()->cloudQuota(p));
-            var disconnected=state.textProperty().isNotEqualTo("Подключён");
+            var disconnected=javafx.beans.binding.Bindings.createBooleanBinding(()->!state.getText().startsWith("Подключён"),state.textProperty());
             connect.disableProperty().bind(disconnected.not());disconnect.disableProperty().bind(disconnected);quota.disableProperty().bind(disconnected);
             VBox card=new VBox(10,row(ServiceMarks.mark(p,true,26),label(p.disk,"section-title")),state,new FlowPane(8,8,connect,disconnect,quota));
             connect.visibleProperty().bind(disconnected);connect.managedProperty().bind(connect.visibleProperty());
@@ -1167,7 +1176,7 @@ public final class FxWorkspace extends Application {
         try{drive.workspaceFolders(true);}
         catch(IOException ex){Platform.runLater(()->showNotice("Не удалось подготовить папки Орбиты. Проверьте доступ к диску и имена существующих папок."));}
     }
-    private void cloudConnect(CloudOAuth.Provider provider){if(store==null||busy)return;var config=CloudOAuth.Config.load(provider,CloudOAuth.Purpose.DRIVE);if(!config.configured()){showNotice("OAuth-клиент "+provider.disk+" не зарегистрирован в сборке");return;}var ws=store;boolean temporary=foreignComputer;if(!confirm("Подключить "+provider.disk+"?","Разрешите Орбите доступ к файлам выбранного облачного аккаунта для файлового менеджера. Выгрузка начнётся только по отдельной команде."))return;
+    private void cloudConnect(CloudOAuth.Provider provider){if(store==null||busy)return;var config=CloudOAuth.Config.load(provider,CloudOAuth.Purpose.DRIVE);if(!config.configured()){showNotice(config.configurationMessage());return;}var ws=store;boolean temporary=foreignComputer;if(!confirm("Подключить "+provider.disk+"?","Разрешите Орбите доступ к файлам выбранного облачного аккаунта для файлового менеджера. Выгрузка начнётся только по отдельной команде."))return;
         var oauthCancel=new java.util.concurrent.atomic.AtomicBoolean();
         work("Подключение диска…",()->{CloudOAuth.Token token=null;try{token=CloudProfiles.load(ws.root,provider,temporary);}catch(Exception ignored){}if(token!=null&&token.expired())try{token=CloudOAuth.refresh(config,token);}catch(IOException e){token=null;}boolean cached=token!=null;
             if(!cached)token=CloudOAuth.authorize(config,this::openOAuthBrowser,oauthCancel::get);
@@ -1256,13 +1265,100 @@ public final class FxWorkspace extends Application {
         tileLayer.addEventFilter(MouseEvent.MOUSE_PRESSED,e->{if(e.getButton()!=MouseButton.PRIMARY||!tileMode)return;Node n=e.getPickResult().getIntersectedNode();for(Node x=n;x!=null&&x!=tileLayer;x=x.getParent()){if(x instanceof ToggleButton||x instanceof ScrollBar||x.getStyleClass().contains("scroll-bar"))return;}startMarquee(e,false);});
         listLayer.addEventFilter(MouseEvent.MOUSE_PRESSED,e->{if(e.getButton()!=MouseButton.PRIMARY||tileMode)return;Node n=e.getPickResult().getIntersectedNode();for(Node x=n;x!=null&&x!=listLayer;x=x.getParent()){if(x instanceof ListCell<?> c&&!c.isEmpty()||x instanceof ScrollBar||x.getStyleClass().contains("scroll-bar"))return;}startMarquee(e,true);});
         for(StackPane layer:List.of(tileLayer,listLayer)){layer.addEventFilter(MouseEvent.MOUSE_DRAGGED,e->{if(!marqueeDragging)return;marqueePointer=new Point2D(e.getSceneX(),e.getSceneY());updateMarquee();e.consume();});layer.addEventFilter(MouseEvent.MOUSE_RELEASED,e->{if(marqueeDragging){marqueeDragging=false;marquee.setVisible(false);listMarquee.setVisible(false);if(marqueeScroll!=null)marqueeScroll.stop();e.consume();}});}
-        marqueeScroll=new Timeline(new KeyFrame(Duration.millis(60),e->{if(!marqueeDragging||marqueePointer==null)return;StackPane layer=listMarqueeActive?listLayer:tileLayer;Point2D p=layer.sceneToLocal(marqueePointer);int direction=p.getY()<22?-1:p.getY()>layer.getHeight()-22?1:0;if(direction==0)return;if(listMarqueeActive){var cells=files.lookupAll(".list-cell").stream().filter(n->n instanceof ListCell<?> c&&!c.isEmpty()).map(n->(ListCell<?>)n).sorted(Comparator.comparingInt(ListCell::getIndex)).toList();if(!cells.isEmpty()){int index=direction<0?cells.getFirst().getIndex()-1:cells.getLast().getIndex()+1;files.scrollTo(Math.max(0,Math.min(files.getItems().size()-1,index)));}}else{double old=tileScroll.getVvalue();tileScroll.setVvalue(Math.max(0,Math.min(1,old+direction*.035)));}updateMarquee();}));marqueeScroll.setCycleCount(Animation.INDEFINITE);
+        marqueeScroll=new Timeline(new KeyFrame(Duration.millis(60),e->{
+            if(!marqueeDragging||marqueePointer==null)return;
+            StackPane layer=listMarqueeActive?listLayer:tileLayer;Point2D p=layer.sceneToLocal(marqueePointer);
+            int direction=p.getY()<22?-1:p.getY()>layer.getHeight()-22?1:0;if(direction==0)return;
+            if(listMarqueeActive){
+                var flow=listFlow();if(flow==null||flow.scrollPixels(direction*20)==0)return;
+            }else{
+                double old=tileScroll.getVvalue();tileScroll.setVvalue(Math.clamp(old+direction*.035,0,1));if(old==tileScroll.getVvalue())return;
+            }
+            updateMarquee();
+        }));marqueeScroll.setCycleCount(Animation.INDEFINITE);
         fileView.addEventFilter(ScrollEvent.SCROLL,e->{if(e.isControlDown()&&tileMode){tileScale=Math.max(.65,Math.min(1.5,tileScale+(e.getDeltaY()>0?.1:-.1)));prefs.putDouble("tileScale",tileScale);renderFiles(lastEntries);renderSecond();e.consume();}});
     }
-    private void startMarquee(MouseEvent e,boolean list){listMarqueeActive=list;marqueePointer=new Point2D(e.getSceneX(),e.getSceneY());marqueeOrigin=list?listLayer.sceneToLocal(marqueePointer):tiles.sceneToLocal(marqueePointer);marqueeBase=Set.copyOf(chosen());marqueeToggle=e.isShortcutDown();if(!marqueeToggle&&!e.isShiftDown())marqueeBase=Set.of();marqueeDragging=true;if(list){files.getSelectionModel().clearSelection();for(int i=0;i<files.getItems().size();i++)if(marqueeBase.contains(files.getItems().get(i).path()))files.getSelectionModel().select(i);listLayer.requestFocus();}else{tileSelection.clear();tileSelection.addAll(marqueeBase);syncTileSelection();tileLayer.requestFocus();}marqueeScroll.play();e.consume();}
-    private void updateMarquee(){StackPane layer=listMarqueeActive?listLayer:tileLayer;var rect=listMarqueeActive?listMarquee:marquee;Point2D origin=listMarqueeActive?listLayer.localToScene(marqueeOrigin):tiles.localToScene(marqueeOrigin);Point2D localOrigin=layer.sceneToLocal(origin),p=layer.sceneToLocal(marqueePointer);double left=Math.min(p.getX(),localOrigin.getX()),top=Math.min(p.getY(),localOrigin.getY()),right=Math.max(p.getX(),localOrigin.getX()),bottom=Math.max(p.getY(),localOrigin.getY());double x=Math.max(0,left),y=Math.max(0,top),w=Math.max(0,Math.min(layer.getWidth(),right)-x),h=Math.max(0,Math.min(layer.getHeight(),bottom)-y);rect.setX(x);rect.setY(y);rect.setWidth(w);rect.setHeight(h);rect.setVisible(w>3||h>3);Bounds b=layer.localToScene(new BoundingBox(left,top,Math.max(0,right-left),Math.max(0,bottom-top)));Set<Path> next=new LinkedHashSet<>(marqueeBase);
-        if(listMarqueeActive){for(Node n:files.lookupAll(".list-cell"))if(n instanceof ListCell<?> cell&&cell.getItem() instanceof FileEntry entry&&b.intersects(cell.localToScene(cell.getBoundsInLocal()))){if(marqueeToggle&&!next.add(entry.path()))next.remove(entry.path());else if(!marqueeToggle)next.add(entry.path());}files.getSelectionModel().clearSelection();for(int i=0;i<files.getItems().size();i++)if(next.contains(files.getItems().get(i).path()))files.getSelectionModel().select(i);}
-        else{Bounds contentBounds=tiles.sceneToLocal(b);tiles.intersecting(contentBounds,i->{Path path=visibleEntries.get(i).path();if(marqueeToggle&&!next.add(path))next.remove(path);else if(!marqueeToggle)next.add(path);});tileSelection.clear();tileSelection.addAll(next);syncTileSelection();}
+    private javafx.scene.control.skin.VirtualFlow<?> listFlow(){
+        Node node=files.lookup(".virtual-flow");
+        return node instanceof javafx.scene.control.skin.VirtualFlow<?> flow?flow:null;
+    }
+    private void startMarquee(MouseEvent e,boolean list){
+        listMarqueeActive=list;marqueePointer=new Point2D(e.getSceneX(),e.getSceneY());
+        marqueeOrigin=list?listLayer.sceneToLocal(marqueePointer):tiles.sceneToLocal(marqueePointer);
+        marqueeBase=Set.copyOf(chosen());marqueeToggle=e.isShortcutDown();if(!marqueeToggle&&!e.isShiftDown())marqueeBase=Set.of();
+        marqueeDragging=true;
+        if(list){
+            listMarqueeBase=marqueeToggle||e.isShiftDown()?Set.copyOf(files.getSelectionModel().getSelectedIndices()):Set.of();
+            listMarqueeAnchor=-1;listMarqueeOffset=0;
+            var flow=listFlow();
+            if(flow!=null){
+                var first=flow.getFirstVisibleCell();var last=flow.getLastVisibleCell();
+                if(first!=null&&last!=null){
+                    for(int i=first.getIndex();i<=last.getIndex();i++){
+                        var cell=flow.getVisibleCell(i);if(cell==null||cell.isEmpty())continue;
+                        Bounds bounds=listLayer.sceneToLocal(cell.localToScene(cell.getBoundsInLocal()));
+                        listMarqueeAnchor=i;listMarqueeOffset=marqueeOrigin.getY()-bounds.getMinY();
+                        if(marqueeOrigin.getY()<=bounds.getMaxY())break;
+                    }
+                }
+            }
+            applyListMarqueeSelection(listMarqueeBase);listLayer.requestFocus();
+        }else{tileSelection.clear();tileSelection.addAll(marqueeBase);syncTileSelection();tileLayer.requestFocus();}
+        marqueeScroll.play();e.consume();
+    }
+    private void applyListMarqueeSelection(Set<Integer> next){
+        var model=files.getSelectionModel();Set<Integer> before=new HashSet<>(model.getSelectedIndices());
+        if(before.equals(next))return;
+        listSelectionBatch=true;
+        try{
+            for(int index:before)if(!next.contains(index))model.clearSelection(index);
+            int[] added=next.stream().filter(i->!before.contains(i)).mapToInt(Integer::intValue).sorted().toArray();
+            if(added.length>0)model.selectIndices(added[0],Arrays.copyOfRange(added,1,added.length));
+        }finally{listSelectionBatch=false;}
+        updateFileSummary();
+    }
+    private void updateMarquee(){
+        StackPane layer=listMarqueeActive?listLayer:tileLayer;var rect=listMarqueeActive?listMarquee:marquee;
+        Point2D localOrigin=listMarqueeActive?marqueeOrigin:layer.sceneToLocal(tiles.localToScene(marqueeOrigin));
+        Point2D p=layer.sceneToLocal(marqueePointer);
+        var flow=listMarqueeActive?listFlow():null;
+        if(flow!=null&&listMarqueeAnchor>=0){
+            var cell=flow.getVisibleCell(listMarqueeAnchor);
+            if(cell!=null&&!cell.isEmpty()){
+                Bounds bounds=layer.sceneToLocal(cell.localToScene(cell.getBoundsInLocal()));
+                localOrigin=new Point2D(localOrigin.getX(),bounds.getMinY()+listMarqueeOffset);
+            }else if(flow.getFirstVisibleCell()!=null){
+                localOrigin=new Point2D(localOrigin.getX(),listMarqueeAnchor<flow.getFirstVisibleCell().getIndex()?-1:layer.getHeight()+1);
+            }
+        }
+        double left=Math.min(p.getX(),localOrigin.getX()),top=Math.min(p.getY(),localOrigin.getY()),right=Math.max(p.getX(),localOrigin.getX()),bottom=Math.max(p.getY(),localOrigin.getY());
+        double x=Math.clamp(left,0,layer.getWidth()),y=Math.clamp(top,0,layer.getHeight()),w=Math.max(0,Math.min(layer.getWidth(),right)-x),h=Math.max(0,Math.min(layer.getHeight(),bottom)-y);
+        rect.setX(x);rect.setY(y);rect.setWidth(w);rect.setHeight(h);rect.setVisible(w>3||h>3);
+        Bounds b=layer.localToScene(new BoundingBox(x,y,w,h));
+        if(listMarqueeActive){
+            LinkedHashSet<Integer> hit=new LinkedHashSet<>();
+            if(flow!=null&&rect.isVisible()&&flow.getFirstVisibleCell()!=null&&flow.getLastVisibleCell()!=null){
+                int first=flow.getFirstVisibleCell().getIndex(),last=flow.getLastVisibleCell().getIndex();
+                for(int i=Math.max(0,first);i<=last&&i<files.getItems().size();i++){
+                    var cell=flow.getVisibleCell(i);
+                    if(cell!=null&&!cell.isEmpty()&&cell.isVisible()&&b.intersects(cell.localToScene(cell.getBoundsInLocal())))hit.add(i);
+                }
+                // The logical start remains anchored to the entry even when virtualization
+                // recycles its cell. Include the rows crossed while auto-scrolling.
+                if(!hit.isEmpty()&&listMarqueeAnchor>=0&&(listMarqueeAnchor<first||listMarqueeAnchor>last)){
+                    int lo=Math.max(0,Math.min(listMarqueeAnchor,hit.getFirst()));
+                    int hi=Math.min(files.getItems().size()-1,Math.max(listMarqueeAnchor,hit.getLast()));
+                    for(int i=lo;i<=hi;i++)hit.add(i);
+                }
+            }
+            Set<Integer> next=new LinkedHashSet<>(listMarqueeBase);
+            for(int i:hit)if(!next.add(i)&&marqueeToggle)next.remove(i);
+            applyListMarqueeSelection(next);
+        }else{
+            Set<Path> next=new LinkedHashSet<>(marqueeBase);
+            Bounds contentBounds=tiles.sceneToLocal(layer.localToScene(new BoundingBox(left,top,Math.max(0,right-left),Math.max(0,bottom-top))));tiles.intersecting(contentBounds,i->{Path path=visibleEntries.get(i).path();if(marqueeToggle&&!next.add(path))next.remove(path);else if(!marqueeToggle)next.add(path);});
+            if(!tileSelection.equals(next)){tileSelection.clear();tileSelection.addAll(next);syncTileSelection();}
+        }
     }
     private String typeColor(FileEntry f){return FileGlyphs.color(fileIcon(f),theme);}
     private static String groupName(FileEntry f,String mode){return switch(Objects.toString(mode,"")){case "По типу"->f.folder()?"Папки":extension(f.path()).isEmpty()?"Без расширения":extension(f.path()).toUpperCase(Locale.ROOT);case "По дате"->java.time.Instant.ofEpochMilli(f.modified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();case "По размеру"->f.folder()?"Папки":f.size()<1024?"До 1 КБ":f.size()<1048576?"До 1 МБ":"От 1 МБ";case "По имени"->f.name().substring(0,1).toUpperCase(Locale.ROOT);default->"Все";};}

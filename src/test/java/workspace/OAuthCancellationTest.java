@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OAuthCancellationTest {
-    private static CloudOAuth.Config config(){return new CloudOAuth.Config(CloudOAuth.Provider.GOOGLE,CloudOAuth.Purpose.IDENTITY,"fixture-client","",0);}
+    private static CloudOAuth.Config config(){return new CloudOAuth.Config(CloudOAuth.Provider.GOOGLE,CloudOAuth.Purpose.IDENTITY,"fixture-client","fixture-secret",0);}
     @Test void cancelledCallbackClosesListenerAndNeverExchangesToken()throws Exception{
         var cancelled=new AtomicBoolean();var redirect=new java.util.concurrent.atomic.AtomicReference<URI>();
         assertThrows(InterruptedIOException.class,()->CloudOAuth.authorize(config(),url->{try{redirect.set(URI.create(CloudOAuth.parse(URI.create(url).getRawQuery()).get("redirect_uri")));}catch(IOException ex){throw new UncheckedIOException(ex);}cancelled.set(true);},cancelled::get));

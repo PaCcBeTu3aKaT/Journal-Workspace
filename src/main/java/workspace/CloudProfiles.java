@@ -11,6 +11,17 @@ final class CloudProfiles {
  private static Path links(Path base)throws IOException{return Disk.directory(base.toFile(),base.resolve(".accounts").toFile()).toPath();}
  static synchronized Path resolve(Path base,CloudOAuth.Provider p,String id)throws IOException{Path file=links(base).resolve(key(p,id));if(!Files.exists(file,LinkOption.NOFOLLOW_LINKS))return defaultRoot(base,p,id);if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.size(file)>128)throw new IOException("Некорректная связь аккаунта");String name=Files.readString(file).strip();if(!name.matches("[0-9a-f]{12}|[0-9a-f]{32}"))throw new IOException("Некорректная связь аккаунта");return base.resolve(name);}
  static synchronized void link(Path base,Path root,CloudOAuth.Provider provider,String id)throws IOException{if(!managed(base,root))throw new IOException("Связывание доступно для постоянного профиля аккаунта");Path current=resolve(base,provider,id);Path file=links(base).resolve(key(provider,id));if(!current.equals(root)&&(Files.exists(file,LinkOption.NOFOLLOW_LINKS)||Files.exists(current,LinkOption.NOFOLLOW_LINKS)))throw new IOException("Этот аккаунт уже связан с другим профилем. Автоматическое объединение запрещено.");if(current.equals(root)&&Files.exists(file,LinkOption.NOFOLLOW_LINKS))return;Files.writeString(file,root.getFileName().toString(),StandardOpenOption.CREATE_NEW);}
+ /** On a shared computer, identity metadata stays in the active in-memory profile.
+  * No permanent .accounts mapping or saved provider token is created.
+  */
+ static OrbitaProfile attachIdentity(Path base,Path root,OrbitaProfile active,CloudOAuth.Provider provider,CloudOAuth.Identity identity,boolean temporary)throws IOException{
+    if(temporary){
+      if(active==null)throw new IOException("Гостевой профиль не готов");
+      return active.bind(provider,identity.id(),identity.name());
+    }
+    link(base,root,provider,identity.id());
+    OrbitaProfile linked=OrbitaProfile.open(root).bind(provider,identity.id(),identity.name());linked.save(root);return linked;
+ }
  /** Only explicit secondary links can be removed; a canonical root must never be reassigned. */
  static synchronized void unlink(Path base,Path root,CloudOAuth.Provider provider,String id)throws IOException{
     if(!managed(base,root)||defaultRoot(base,provider,id).equals(root)||!resolve(base,provider,id).equals(root))throw new IOException("Эту связь нельзя безопасно удалить");

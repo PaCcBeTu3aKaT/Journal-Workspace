@@ -1,0 +1,55 @@
+package workspace;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.io.IOException;
+import static org.junit.jupiter.api.Assertions.*;
+
+class OAuthConfigurationRegressionTest {
+    @TempDir Path temp;
+    @Test void missingGoogleSecretStopsBeforeBrowserAndTokenExchange(){
+        for(var purpose:CloudOAuth.Purpose.values()){
+            var config=new CloudOAuth.Config(CloudOAuth.Provider.GOOGLE,purpose,"test-id","",0);
+            assertFalse(config.configured());
+            var opened=new AtomicBoolean();
+            var error=assertThrows(IOException.class,()->CloudOAuth.authorize(config,url->opened.set(true)));
+            assertFalse(opened.get());
+            assertTrue(error.getMessage().contains("orbita-oauth.properties"));
+        }
+    }
+    @Test void privateConfigUsesFullPairForIdentityAndDrive()throws Exception{
+        Path config=temp.resolve("orbita-oauth.properties");
+        Files.writeString(config,"ORBITA_GOOGLE_CLIENT_ID=fixture-google\nORBITA_GOOGLE_CLIENT_SECRET=fixture-secret\n");
+        String previous=System.getProperty("ORBITA_OAUTH_CONFIG");
+        try{
+            System.setProperty("ORBITA_OAUTH_CONFIG",config.toString());
+            for(var purpose:CloudOAuth.Purpose.values()){
+                var loaded=CloudOAuth.Config.load(CloudOAuth.Provider.GOOGLE,purpose);
+                assertTrue(loaded.configured());
+                assertEquals("fixture-google",loaded.clientId());
+                assertEquals("fixture-secret",loaded.clientSecret());
+            }
+        }finally{if(previous==null)System.clearProperty("ORBITA_OAUTH_CONFIG");else System.setProperty("ORBITA_OAUTH_CONFIG",previous);}
+    }
+    @Test void guestIdentityBindingNeverWritesPersistentProviderAssociation()throws Exception{
+        Path base=temp.resolve("profiles");
+        Path root=Files.createDirectories(base.resolve("Temporary/session-fixture"));
+        WorkspaceStore ws=new WorkspaceStore(root);
+        OrbitaProfile initial=OrbitaProfile.open(ws.root);
+        OrbitaProfile bound=CloudProfiles.attachIdentity(base,root,initial,CloudOAuth.Provider.GOOGLE,
+            new CloudOAuth.Identity("guest-user","Guest"),true);
+        assertEquals("guest-user",bound.primaryId());
+        assertTrue(bound.accounts().containsKey("GOOGLE:guest-user"));
+        assertTrue(OrbitaProfile.open(root).accounts().isEmpty());
+        assertFalse(Files.exists(base.resolve(".accounts")));
+        assertFalse(Files.exists(CloudProfiles.tokenFile(root,CloudOAuth.Provider.GOOGLE)));
+    }
+    @Test void tokenErrorsReadFixedDiagnosticWithoutExposingProviderPayload(){
+        var invalid=CloudOAuth.tokenFailure(CloudOAuth.Provider.GOOGLE,400,"invalid_client").getMessage();
+        assertTrue(invalid.contains("HTTP 400"));assertTrue(invalid.contains("регистрация приложения"));
+        assertTrue(CloudOAuth.tokenFailure(CloudOAuth.Provider.GOOGLE,400,"invalid_grant").getMessage().contains("Повторите вход"));
+        assertFalse(CloudOAuth.tokenFailure(CloudOAuth.Provider.GOOGLE,400,"secret-access-token").getMessage().contains("secret-access-token"));
+    }
+}

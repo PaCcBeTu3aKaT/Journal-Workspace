@@ -3,11 +3,24 @@ plugins {
 }
 
 group = 'workspace'
-version = '0.7.0-alpha-refinement-8-integration-settings-fix'
+version = '0.7.0-alpha-refinement-8-integration-login-selection-fix'
 
 tasks.named('processResources') {
     inputs.property('orbitaVersion', project.version.toString())
     filesMatching('workspace/build-info.properties') { expand(orbitaVersion: project.version.toString()) }
+    // Private desktop registration is optional and never tracked in Git.
+    def oauthConfig = file('orbita-oauth.properties')
+    if (oauthConfig.isFile()) {
+        inputs.file(oauthConfig)
+        doLast {
+            project.copy {
+                from oauthConfig
+                into new File(tasks.named('processResources').get().destinationDir, 'workspace')
+                rename { 'oauth-desktop.properties' }
+            }
+        }
+    }
+
     // Pack the existing demo fixtures in production too; otherwise DemoExamples.seed fails outside test classpaths.
     from('src/test/resources') { include 'workspace/examples/**' }
 }
@@ -644,6 +657,17 @@ tasks.register('settingsRegressionSmoke', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'workspace.SettingsRegressionSmoke'
     def home = layout.buildDirectory.dir('settings-regression-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+tasks.register('guestDirectoryRegressionSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.GuestDirectoryRegressionSmoke'
+    def home = layout.buildDirectory.dir('guest-directory-regression-home')
     doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
     systemProperty 'user.home', home.get().asFile.absolutePath
     systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath

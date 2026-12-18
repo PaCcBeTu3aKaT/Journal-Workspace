@@ -21,14 +21,28 @@ final class CloudOAuth {
    Properties packaged=packagedClients();
    String id=env(prefix+"CLIENT_ID"),secret=env(prefix+"CLIENT_SECRET");
    if(id.isBlank()){id=env(base+"CLIENT_ID");secret=env(base+"CLIENT_SECRET");}
-   if(id.isBlank()&&provider==Provider.GOOGLE){String file=env("ORBITA_GOOGLE_CLIENT_JSON");if(!file.isBlank())try{var installed=JSON.readTree(java.nio.file.Path.of(file).toFile()).path("installed");id=installed.path("client_id").asText("");secret=installed.path("client_secret").asText("");}catch(IOException e){/* Fall back to the packaged desktop registration. */}}
+   if(id.isBlank()&&provider==Provider.GOOGLE){String file=env("ORBITA_GOOGLE_CLIENT_JSON");if(!file.isBlank())try{var installed=JSON.readTree(java.nio.file.Path.of(file).toFile()).path("installed");id=installed.path("client_id").asText("");secret=installed.path("client_secret").asText("");}catch(IOException|RuntimeException e){/* Fall back to the local desktop registration. */}}
+   if(id.isBlank()){
+    Properties local=localClients();
+    id=local.getProperty(prefix+"CLIENT_ID","");secret=local.getProperty(prefix+"CLIENT_SECRET","");
+    if(id.isBlank()){id=local.getProperty(base+"CLIENT_ID","");secret=local.getProperty(base+"CLIENT_SECRET","");}
+   }
    if(id.isBlank()){id=packaged.getProperty(prefix+"CLIENT_ID","");secret=packaged.getProperty(prefix+"CLIENT_SECRET","");}
    if(id.isBlank()){id=packaged.getProperty(base+"CLIENT_ID","");secret=packaged.getProperty(base+"CLIENT_SECRET","");}
    return new Config(provider,purpose,id.strip(),secret.strip(),provider==Provider.GOOGLE?0:53682);
   }
   private static Properties packagedClients(){Properties result=new Properties();try(InputStream input=CloudOAuth.class.getResourceAsStream("/workspace/oauth-desktop.properties")){if(input!=null)result.load(input);}catch(IOException e){throw new UncheckedIOException("Не удалось прочитать конфигурацию OAuth",e);}return result;}
+  private static Properties localClients(){
+   Properties result=new Properties();String configured=env("ORBITA_OAUTH_CONFIG");
+   try{var path=java.nio.file.Path.of(configured.isBlank()?"orbita-oauth.properties":configured);
+    if(java.nio.file.Files.isRegularFile(path)&&java.nio.file.Files.size(path)<=65536)
+     try(var in=java.nio.file.Files.newInputStream(path)){result.load(in);}
+   }catch(IOException|RuntimeException e){/* Do not print paths or credentials; readiness is checked before authorization. */}
+   return result;
+  }
   private static String env(String k){String value=System.getenv(k);return value==null||value.isBlank()?System.getProperty(k,"").strip():value.strip();}
-  boolean configured(){return !clientId.isBlank();}
+  boolean configured(){return !clientId.isBlank()&&(provider!=Provider.GOOGLE||!clientSecret.isBlank());}
+  String configurationMessage(){return provider==Provider.GOOGLE?"Google: отсутствует полная регистрация приложения. Поместите приватный файл orbita-oauth.properties рядом с RUN_WINDOWS.bat или обратитесь к разработчику.":"OAuth-клиент "+provider.identity+" не зарегистрирован в сборке";}
   String scope(){return provider==Provider.GOOGLE?(purpose==Purpose.IDENTITY?"openid profile email":"openid profile email https://www.googleapis.com/auth/drive"):(purpose==Purpose.IDENTITY?"login:info":"login:info login:email cloud_api:disk.read cloud_api:disk.write cloud_api:disk.info");}
   @Override public String toString(){return provider+" "+purpose;}
  }
@@ -45,7 +59,7 @@ final class CloudOAuth {
  static Token authorize(Config c,Consumer<String> open)throws Exception{return authorize(c,open,()->false);}
  static Token authorize(Config c,Consumer<String> open,java.util.function.BooleanSupplier cancelled)throws Exception{
   checkCancelled(cancelled);
-  if(!c.configured())throw new IOException("OAuth-клиент не зарегистрирован в сборке: "+c.provider.identity);
+  if(!c.configured())throw new IOException(c.configurationMessage());
   String verifier=random(),state=random();CompletableFuture<String> result=new CompletableFuture<>();HttpServer callback=HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),c.port),0);var executor=Executors.newVirtualThreadPerTaskExecutor();callback.setExecutor(executor);
   callback.createContext("/orbita/oauth", exchange->{try(exchange){boolean accepted=false;String value=null;try{if(!exchange.getRequestMethod().equals("GET")||!exchange.getRequestURI().getPath().equals("/orbita/oauth"))throw new IOException();var p=parse(exchange.getRequestURI().getRawQuery());if(!state.equals(p.get("state")))throw new IOException();try{value=code(p,state);accepted=true;}catch(IOException e){result.completeExceptionally(e);}}catch(Exception ignored){}byte[] b=(accepted?"Orbita: authorization complete. Return to the app.":"Orbita: authorization not completed.").getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","text/plain; charset=UTF-8");exchange.getResponseHeaders().set("Cache-Control","no-store");exchange.sendResponseHeaders(accepted?200:400,b.length);if(accepted)result.complete(value);exchange.getResponseBody().write(b);}});
   callback.start();String redirect="http://127.0.0.1:"+callback.getAddress().getPort()+"/orbita/oauth";
@@ -58,10 +72,40 @@ final class CloudOAuth {
    try{return result.get(Math.min(remaining,TimeUnit.MILLISECONDS.toNanos(200)),TimeUnit.NANOSECONDS);}catch(TimeoutException ex){/* poll cancellation */}catch(ExecutionException ex){if(ex.getCause() instanceof IOException io)throw io;throw ex;}}
  }
  static Token refresh(Config c,Token old)throws IOException{if(old.refresh.isBlank())throw new IOException("Подключите аккаунт повторно");return token(c,Map.of("grant_type","refresh_token","refresh_token",old.refresh),old.refresh);}
- private static Token token(Config c,Map<String,String> values,String fallback)throws IOException{FormBody.Builder form=new FormBody.Builder();values.forEach(form::add);form.add("client_id",c.clientId);if(!c.clientSecret.isBlank())form.add("client_secret",c.clientSecret);String endpoint=c.provider==Provider.GOOGLE?"https://oauth2.googleapis.com/token":"https://oauth.yandex.ru/token";JsonNode j=json(new Request.Builder().url(endpoint).post(form.build()).build());String access=j.path("access_token").asText("");if(access.isBlank())throw new IOException("OAuth: не получен токен");return new Token(access,j.path("refresh_token").asText(fallback),System.currentTimeMillis()+Math.clamp(j.path("expires_in").asLong(3600),60,31536000)*1000,j.path("scope").asText(c.scope()));}
+ private static Token token(Config c,Map<String,String> values,String fallback)throws IOException{
+  if(!c.configured())throw new IOException(c.configurationMessage());
+  FormBody.Builder form=new FormBody.Builder();values.forEach(form::add);form.add("client_id",c.clientId);if(!c.clientSecret.isBlank())form.add("client_secret",c.clientSecret);
+  String endpoint=c.provider==Provider.GOOGLE?"https://oauth2.googleapis.com/token":"https://oauth.yandex.ru/token";
+  Request request=new Request.Builder().url(endpoint).post(form.build()).build();
+  Call call=HTTP.newCall(request);DownloadCenter.stream(call::cancel);
+  JsonNode j;
+  try(Response r=call.execute()){
+   if(!r.isSuccessful()){
+    String code="";
+    try{byte[] body=r.body().byteStream().readNBytes(8193);if(body.length<=8192)code=JSON.readTree(body).path("error").asText("");}catch(Exception ignored){}
+    throw tokenFailure(c.provider,r.code(),code);
+   }
+   j=bodyJson(r);
+  }
+  String access=j.path("access_token").asText("");if(access.isBlank())throw new IOException("OAuth: не получен токен");
+  return new Token(access,j.path("refresh_token").asText(fallback),System.currentTimeMillis()+Math.clamp(j.path("expires_in").asLong(3600),60,31536000)*1000,j.path("scope").asText(c.scope()));
+ }
+ static final class TokenFailure extends IOException{TokenFailure(String message){super(message);}}
+ static TokenFailure tokenFailure(Provider provider,int status,String code){
+  String detail=switch(code){
+   case "invalid_client","unauthorized_client"->"регистрация приложения не принята. Проверьте конфигурацию OAuth и разрешения приложения.";
+   case "invalid_grant"->"код или сохранённая сессия недействительны. Повторите вход.";
+   case "invalid_scope"->"приложению не разрешён запрошенный доступ.";
+   case "access_denied","admin_policy_enforced"->"доступ отклонён пользователем или администратором аккаунта.";
+   case "redirect_uri_mismatch"->"адрес возврата не разрешён регистрацией приложения.";
+   default->"проверьте регистрацию приложения, разрешения и повторите вход.";
+  };
+  return new TokenFailure(provider.identity+": обмен кода OAuth (HTTP "+status+"): "+detail);
+ }
  static Identity identity(Config c,Token token)throws IOException{JsonNode j=json(auth(c.provider,token,c.provider==Provider.GOOGLE?"https://openidconnect.googleapis.com/v1/userinfo":"https://login.yandex.ru/info?format=json").build());String id=j.path(c.provider==Provider.GOOGLE?"sub":"id").asText("");if(id.isBlank()||id.length()>256)throw new IOException("OAuth: не получен идентификатор аккаунта");return new Identity(id,j.path(c.provider==Provider.GOOGLE?"name":"display_name").asText(c.provider.identity));}
  static Request.Builder auth(Provider p,Token t,String endpoint){return new Request.Builder().url(endpoint).header("Authorization",(p==Provider.GOOGLE?"Bearer ":"OAuth ")+t.access);}
  static final class HttpFailure extends IOException{final int status;HttpFailure(int status){super("Сервис вернул HTTP "+status);this.status=status;}}
  static Response response(Request req)throws IOException{Call call=HTTP.newCall(req);DownloadCenter.stream(call::cancel);Response r=call.execute();if(!r.isSuccessful()){int status=r.code();r.close();throw new HttpFailure(status);}return r;}
- static JsonNode json(Request req)throws IOException{try(Response r=response(req)){byte[] b=r.body().byteStream().readNBytes(8*1024*1024+1);if(b.length>8*1024*1024)throw new IOException("Слишком большой ответ сервиса");return b.length==0?JSON.createObjectNode():JSON.readTree(b);}}
+ static JsonNode json(Request req)throws IOException{try(Response r=response(req)){return bodyJson(r);}}
+ private static JsonNode bodyJson(Response r)throws IOException{byte[] b=r.body().byteStream().readNBytes(8*1024*1024+1);if(b.length>8*1024*1024)throw new IOException("Слишком большой ответ сервиса");return b.length==0?JSON.createObjectNode():JSON.readTree(b);}
 }
