@@ -1,0 +1,6 @@
+package workspace;
+import org.junit.jupiter.api.*;import org.junit.jupiter.api.io.TempDir;import java.nio.file.*;import java.util.*;import static org.junit.jupiter.api.Assertions.*;
+class LanguageServerTest{
+ @TempDir Path root;
+ @Test void actualClangdCompletionAndDiagnostics()throws Exception{Path clangd=Arrays.stream(System.getenv().getOrDefault("PATH","").split(java.io.File.pathSeparator)).map(p->Path.of(p,"clangd")).filter(Files::isExecutable).findFirst().orElse(null);Assumptions.assumeTrue(clangd!=null,"clangd not installed");Path file=Files.writeString(root.resolve("main.cpp"),"int main(){ int uniqueValue=3; return uniqueValue; }\n");String text="int main(){ int uniqueValue=3; return uniqu; }\n";var result=LanguageServer.query(List.of(clangd.toString(),"--background-index=false"),root,file,text,0,text.indexOf("uniqu;")+5,true);assertTrue(result.completions().contains("uniqueValue"),result.completions().toString());var errors=LanguageServer.query(List.of(clangd.toString(),"--background-index=false"),root,file,"int main(){ return unknownName; }\n",0,0,false);assertTrue(errors.diagnostics().stream().anyMatch(d->d.message().contains("unknownName")),errors.diagnostics().toString());}
+}

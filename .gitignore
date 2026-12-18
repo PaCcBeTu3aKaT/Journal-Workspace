@@ -1,0 +1,16 @@
+.gradle/
+build/
+*.class
+*.log
+.idea/
+*.iml
+.env
+
+/molot.zip
+
+/verification/
+/.gradle/
+/build/
+/.env.local
+/libs/pdfbox-app-3.0.8.jar
+/libs/pdfbox-*.part

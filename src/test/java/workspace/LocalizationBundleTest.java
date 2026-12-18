@@ -1,0 +1,7 @@
+package workspace;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class LocalizationBundleTest {
+ @Test void allRegisteredKeysHaveBothLocales()throws Exception{Properties a=new Properties(),b=new Properties();try(var x=getClass().getResourceAsStream("/workspace/i18n/ui.properties");var y=getClass().getResourceAsStream("/workspace/i18n/ui_ru__OLD.properties")){a.load(new java.io.InputStreamReader(x,java.nio.charset.StandardCharsets.UTF_8));b.load(new java.io.InputStreamReader(y,java.nio.charset.StandardCharsets.UTF_8));}assertEquals(a.keySet(),b.keySet());var control=ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);var modern=ResourceBundle.getBundle("workspace.i18n.ui",Locale.ROOT,control);var old=ResourceBundle.getBundle("workspace.i18n.ui",Locale.of("ru","","OLD"),control);assertEquals(modern.keySet(),old.keySet());assertTrue(modern.keySet().size()>=500);for(String key:modern.keySet()){assertFalse(modern.getString(key).isBlank(),key);assertFalse(old.getString(key).isBlank(),key);}assertEquals("Файлъ",old.getString("Файл"));var tech=ResourceBundle.getBundle("workspace.i18n.ui",Locale.of("ru","","TECH"),control);assertEquals(modern.keySet(),tech.keySet());for(String key:tech.keySet())assertFalse(tech.getString(key).isBlank(),key);assertEquals("Каталоги",tech.getString("Директории"));assertEquals("Настройка системы",tech.getString("Настройки"));}
+}

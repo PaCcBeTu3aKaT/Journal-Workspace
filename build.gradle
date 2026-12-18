@@ -1,0 +1,651 @@
+plugins {
+    id 'application'
+}
+
+group = 'workspace'
+version = '0.7.0-alpha-refinement-8-integration-settings-fix'
+
+tasks.named('processResources') {
+    inputs.property('orbitaVersion', project.version.toString())
+    filesMatching('workspace/build-info.properties') { expand(orbitaVersion: project.version.toString()) }
+    // Pack the existing demo fixtures in production too; otherwise DemoExamples.seed fails outside test classpaths.
+    from('src/test/resources') { include 'workspace/examples/**' }
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(27) } }
+application { mainClass = 'workspace.Main' }
+repositories { mavenCentral() }
+
+// GitHub transport size workaround: the compressed distribution expands to
+// exactly the original PDFBox JAR, before the existing local classpath is read.
+def pdfBoxJar = file('libs/pdfbox-app-3.0.8.jar')
+def pdfBoxGzip = file('libs/pdfbox-app-3.0.8.jar.gz')
+if (!pdfBoxJar.isFile() && pdfBoxGzip.isFile()) {
+    def partial = File.createTempFile('pdfbox-', '.part', pdfBoxJar.parentFile)
+    try {
+        new java.util.zip.GZIPInputStream(pdfBoxGzip.newInputStream()).withCloseable { input ->
+            partial.withOutputStream { out -> input.transferTo(out) }
+        }
+        def sha = java.security.MessageDigest.getInstance('SHA-256').digest(partial.bytes).encodeHex().toString()
+        if (sha != 'f6b3a80c39747ff0ef5d06708bc03882152403de58dbef4a1fbffbee568eceb1') {
+            throw new GradleException('PDFBox distribution checksum mismatch.')
+        }
+        java.nio.file.Files.move(partial.toPath(), pdfBoxJar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    } finally { partial.delete() }
+}
+
+def localJUnit = providers.environmentVariable('JW_JUNIT_JAR').orNull
+dependencies {
+    // The source archive includes the predecessor's dependencies for offline work.
+    if (file('libs/jackson-databind-2.18.3.jar').exists() && file('libs/okhttp-4.12.0.jar').exists()) {
+        implementation fileTree(dir: 'libs', include: ['*.jar'])
+    } else {
+        implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.3'
+        implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    }
+    if (localJUnit) {
+        testImplementation files(localJUnit)
+        testRuntimeOnly files(localJUnit)
+    } else {
+        testImplementation 'org.junit.jupiter:junit-jupiter:6.1.1'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.1.1'
+    }
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 27
+}
+tasks.withType(Test).configureEach { useJUnitPlatform() }
+
+// Linux minimal/CI images can start with an ASCII filesystem locale.
+// Force UTF-8 only when the caller supplied no UTF-8 locale on Linux.
+if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('linux')) {
+    def locale = System.getenv('LC_ALL') ?: System.getenv('LC_CTYPE') ?: System.getenv('LANG') ?: ''
+    if (!locale.toLowerCase(Locale.ROOT).replace('-', '').contains('utf8')) {
+        tasks.withType(JavaExec).configureEach { environment 'LC_ALL', 'C.UTF-8' }
+        tasks.withType(Test).configureEach { environment 'LC_ALL', 'C.UTF-8' }
+    }
+}
+
+// JavaFX SDK is a build input, not a committed binary distribution.
+def fxVersion = '27.0.1.1'
+def validFx = { File f -> f != null && ['javafx.controls.jar','jfx.incubator.richtext.jar','jfx.incubator.input.jar'].every { new File(f, "lib/$it").isFile() } }
+def candidates = []
+if (providers.environmentVariable('JAVAFX_HOME').orNull) candidates << file(providers.environmentVariable('JAVAFX_HOME').get())
+if (providers.gradleProperty('javafxHome').orNull) candidates << file(providers.gradleProperty('javafxHome').get())
+[file('javafx'), file("${System.getProperty('user.home')}/.jdks"), new File(projectDir.toPath().root.toFile(), '.jdks'), new File(gradle.gradleUserHomeDir, 'pw-javafx')].each { d ->
+    if (validFx(d)) candidates << d
+    if (d.isDirectory()) candidates.addAll(d.listFiles()?.findAll { it.isDirectory() && it.name.startsWith('javafx-sdk-27') } ?: [])
+}
+def fxDir = candidates.find { validFx(it) }
+if (!fxDir) {
+    if (gradle.startParameter.offline) throw new GradleException('JavaFX SDK unavailable offline. Use -PjavafxHome=/path/to/sdk or JAVAFX_HOME.')
+    def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def platform = os.contains('win') ? 'windows' : os.contains('mac') ? 'osx' : 'linux'
+    def arch = System.getProperty('os.arch') in ['aarch64','arm64'] ? 'aarch64' : 'x64'
+    def cache = new File(gradle.gradleUserHomeDir, 'pw-javafx')
+    cache.mkdirs()
+    def archive = new File(cache, "openjfx-${fxVersion}_${platform}-${arch}_bin-sdk.zip")
+    def url = "https://download2.gluonhq.com/openjfx/${fxVersion}/${archive.name}"
+    logger.lifecycle("Downloading JavaFX SDK ${fxVersion}: ${url}")
+    def connection = new URI(url).toURL().openConnection(); connection.connectTimeout=15000; connection.readTimeout=60000
+    def partial = new File(cache, archive.name+'.part')
+    try { connection.inputStream.withCloseable { input -> partial.withOutputStream { out -> input.transferTo(out) } }; if(archive.exists()) archive.delete(); if(!partial.renameTo(archive)) throw new GradleException("Unable to store JavaFX SDK"); copy { from zipTree(archive); into cache }; } finally { partial.delete() }
+    fxDir = cache.listFiles()?.find { validFx(it) }
+    if (!fxDir) throw new GradleException('Downloaded JavaFX SDK is incomplete.')
+}
+def fxHome = fxDir.absolutePath
+def fxLib = new File(fxDir,'lib')
+def fxArgs = ['--module-path', fxLib.absolutePath, '--add-modules', 'javafx.controls,javafx.media,jfx.incubator.richtext', '--enable-native-access=javafx.graphics,javafx.media,ALL-UNNAMED']
+dependencies { compileOnly files(fileTree(dir: fxLib, include: ['javafx.base.jar','javafx.graphics.jar','javafx.controls.jar','javafx.media.jar','jfx.incubator.richtext.jar','jfx.incubator.input.jar']))
+    testCompileOnly files(fileTree(dir: fxLib, include: ['javafx.base.jar','javafx.graphics.jar','javafx.controls.jar','javafx.media.jar','jfx.incubator.richtext.jar','jfx.incubator.input.jar'])) }
+tasks.withType(JavaExec).configureEach { if (name != "run") jvmArgs fxArgs }
+tasks.withType(Test).configureEach { jvmArgs fxArgs }
+application { applicationDefaultJvmArgs = fxArgs }
+tasks.register('fxSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.FxSmoke'
+    def home = layout.buildDirectory.dir('fx-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.screenshot', layout.buildDirectory.file('fx-preview.png').get().asFile.absolutePath
+}
+
+tasks.register('editorSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.EditorSmoke'
+    doFirst { delete(layout.buildDirectory.dir('editor-smoke-data').get().asFile) }
+    systemProperty 'jw.editor.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('directoryBenchmark', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.DirectoryBenchmark'
+}
+
+tasks.register('fix7Smoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.Fix7Smoke'
+    def home = layout.buildDirectory.dir('fix7-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+}
+
+tasks.register('demoRecoverySmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.DemoRecoverySmoke'
+    def home = layout.buildDirectory.dir('demo-recovery-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+}
+
+tasks.register('appearanceSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.AppearanceSmoke'
+    def home = layout.buildDirectory.dir('appearance-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.appearance.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+// Native app image: platform-specific launcher with the runtime and JavaFX inside.
+// This is an app folder, not an MSI installer. Build on the target OS.
+tasks.register('packageApp', Exec) {
+    dependsOn installDist
+    def inputDir = layout.buildDirectory.dir('package-input')
+    def outputDir = layout.buildDirectory.dir('package-app')
+    def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+    def isMac = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('mac')
+    doFirst {
+        delete(inputDir.get().asFile, outputDir.get().asFile)
+        copy { from(tasks.installDist.destinationDir.toPath().resolve('lib').toFile()); into(inputDir) }
+        copy {
+            from(fxLib) {
+                include 'javafx.base.jar','javafx.graphics.jar','javafx.controls.jar','javafx.media.jar','jfx.incubator.richtext.jar','jfx.incubator.input.jar','javafx.properties','*.so','*.dylib','*.dll'
+                exclude '*webkit*','*WebKit*'
+            }
+            into(inputDir.get().dir('javafx/lib'))
+        }
+        if(file("${fxHome}/bin").isDirectory()) copy { from(file("${fxHome}/bin")); into(inputDir.get().dir('javafx/bin')) }
+        if(file("${fxHome}/legal").isDirectory()) copy { from(file("${fxHome}/legal")); into(inputDir.get().dir('javafx/legal')) }
+        def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(27) }.get()
+        def jpackage = launcher.metadata.installationPath.file("bin/jpackage${isWindows?'.exe':''}").asFile
+        def cmd = [jpackage.absolutePath,'--type','app-image','--name','Orbita','--app-version','0.7.0','--vendor','Orbita','--input',inputDir.get().asFile.absolutePath,'--dest',outputDir.get().asFile.absolutePath,'--main-jar',tasks.jar.archiveFileName.get(),'--main-class','workspace.Main','--add-modules','java.se,jdk.compiler,jdk.crypto.ec,jdk.zipfs,jdk.unsupported,jdk.localedata,jdk.jfr,jdk.management,jdk.httpserver','--jlink-options','--strip-debug --no-header-files --no-man-pages --compress zip-6','--java-options','--module-path="$APPDIR/javafx/lib"','--java-options','--add-modules=javafx.controls,javafx.media,jfx.incubator.richtext','--java-options','--enable-native-access=javafx.graphics,javafx.media,ALL-UNNAMED']
+        if(isWindows)cmd += ['--icon',file('packaging/pw-sovietwave.ico').absolutePath,'--java-options','-Djava.library.path="$APPDIR/javafx/bin;$APPDIR/javafx/lib"']
+        else if(!isMac)cmd += ['--icon',file('src/main/resources/workspace/brand/sovietwave-256.png').absolutePath]
+        commandLine cmd
+    }
+}
+
+tasks.register('repositoryBrowserSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.RepositoryBrowserSmoke'
+    def home = layout.buildDirectory.dir('repository-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.repo.screen', layout.buildDirectory.file('github-browser.png').get().asFile.absolutePath
+}
+
+tasks.register('previewAppearanceSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.PreviewAppearanceSmoke'
+    systemProperty 'jw.office.screen', layout.buildDirectory.file('office-preview.png').get().asFile.absolutePath
+}
+
+tasks.register('downloadCenterSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.DownloadCenterSmoke'
+    systemProperty 'jw.download.screen', layout.buildDirectory.file('download-center.png').get().asFile.absolutePath
+}
+
+tasks.register('remoteDragSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.RemoteDragSmoke'
+    def home = layout.buildDirectory.dir('remote-drag-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+}
+
+tasks.register('academicSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.AcademicSmoke'
+    def home = layout.buildDirectory.dir('academic-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.academic.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('developerUiSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.DeveloperUiSmoke'
+}
+
+tasks.register('refinementSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.RefinementSmoke'
+    systemProperty 'java.util.prefs.userRoot', layout.buildDirectory.dir('refinement-home/prefs').get().asFile.absolutePath
+    systemProperty 'user.home', layout.buildDirectory.dir('refinement-home').get().asFile.absolutePath
+    systemProperty 'jw.refinement.screens', layout.buildDirectory.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+    doFirst { layout.buildDirectory.dir('refinement-home/prefs').get().asFile.mkdirs() }
+}
+
+tasks.register('preview3Smoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.Preview3Smoke'
+    systemProperty 'jw.preview3.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('closingSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.ClosingSmoke'
+    def home = layout.buildDirectory.dir('closing-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+}
+
+tasks.register('closingUiSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.ClosingUiSmoke'
+    systemProperty 'jw.closing.screens', layout.buildDirectory.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', layout.buildDirectory.dir('closing-ui-prefs').get().asFile.absolutePath
+}
+
+// Explicit dependency acquisition on a network-enabled development machine.
+// No new dependencies are resolved during an ordinary offline build.
+configurations { documentEngines }
+dependencies {
+    documentEngines 'org.apache.pdfbox:pdfbox-app:3.0.8'
+    documentEngines 'org.apache.poi:poi-ooxml:6.0.0'
+}
+tasks.register('fetchDocumentEngines', Copy) {
+    from configurations.documentEngines
+    into 'libs'
+}
+
+tasks.register('documentEngineSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.DocumentEngineSmoke'
+}
+
+tasks.register('documentViewerSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.DocumentViewerSmoke'
+    systemProperty 'jw.document.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('sidebarSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.SidebarSmoke'
+    def home = layout.buildDirectory.dir('sidebar-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'pw.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('backgroundSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.BackgroundSmoke'
+    def home = layout.buildDirectory.dir('background-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'pw.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('soundAppearanceSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.SoundAppearanceSmoke'
+    def home = layout.buildDirectory.dir('audio-smoke-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'pw.audio.screen', layout.buildDirectory.file('audio-settings.png').get().asFile.absolutePath
+}
+
+tasks.register('uxRefinementSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.UxRefinementSmoke'
+    def home = layout.buildDirectory.dir('ux-refinement-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'pw.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+tasks.register('refinementThreeSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.RefinementThreeSmoke'
+    def home = layout.buildDirectory.dir('refinement-three-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'pw.screens', layout.buildDirectory.get().asFile.absolutePath
+}
+
+// Demo fixtures are only enabled in explicit graphical test tasks.
+tasks.withType(JavaExec).configureEach { if (name.endsWith('Smoke')) systemProperty 'jw.demo', 'true' }
+
+// A reproducible preview benchmark and JVM profiling; results are not release assets.
+tasks.register('previewBenchmark', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.PreviewBenchmark'
+    args file('src/test/resources/workspace/examples/example.pdf').absolutePath
+    if (providers.gradleProperty('previewJfr').isPresent()) {
+        jvmArgs "-XX:StartFlightRecording=settings=profile,dumponexit=true,filename=${layout.buildDirectory.file('preview-benchmark.jfr').get().asFile.absolutePath}"
+    }
+}
+
+tasks.register('profileSwitchSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.ProfileSwitchSmoke'
+    def home = layout.buildDirectory.dir('profile-switch-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+}
+
+tasks.register('refinementEightSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.RefinementEightSmoke'
+    def home = layout.buildDirectory.dir('refinement-eight-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+tasks.register('tilePagingSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.TilePagingSmoke'
+    def home = layout.buildDirectory.dir('tile-paging-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+// Fresh isolated demo profile, no account credentials. Override with -PbenchmarkGc=Z.
+tasks.register('performanceProbe', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.PerformanceProbe'
+    def home = layout.buildDirectory.dir('performance-probe-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+    jvmArgs '-Xms64m', '-Xmx512m', "-XX:+Use${providers.gradleProperty('benchmarkGc').getOrElse('G1')}GC"
+}
+tasks.register('indexedDirectoryBenchmark', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.IndexedDirectoryBenchmark'
+}
+tasks.named('performanceProbe', JavaExec) {
+    if (providers.gradleProperty('benchmarkJfr').isPresent()) {
+        jvmArgs "-XX:StartFlightRecording=settings=profile,dumponexit=true,filename=${layout.buildDirectory.file('performance-probe.jfr').get().asFile.absolutePath}"
+    }
+}
+tasks.register('pdfSplitBenchmark', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.PdfSplitBenchmark'
+    args file('src/test/resources/workspace/examples/example.pdf').absolutePath
+}
+
+tasks.register('uiRecoverySmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.UiRecoverySmoke'
+    def home = layout.buildDirectory.dir('ui-recovery-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+// Release gate: check OAuth configuration from the packaged JAR with developer overrides absent.
+tasks.register('verifyPackagedOAuth', JavaExec) {
+    dependsOn jar, testClasses
+    classpath = files(tasks.jar.archiveFile, sourceSets.test.output) + configurations.testRuntimeClasspath
+    mainClass = 'workspace.PackagedOAuthProbe'
+    environment = System.getenv().findAll { key, value -> !key.startsWith('ORBITA_') && !(key in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS']) }
+}
+
+// Stage 2: focused visual regression on an isolated local fixture.
+tasks.register('stageTwoSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageTwoSmoke'
+    def home = layout.buildDirectory.dir('stage-two-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+tasks.register('stageThreeSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageThreeSmoke'
+    def home = layout.buildDirectory.dir('stage-three-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+// Isolated cloud UI failure/retry fixture; no real cloud account is used.
+tasks.register('stageFiveCloudSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageFiveCloudSmoke'
+}
+
+tasks.register('stageEightIndexBenchmark', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageEightIndexBenchmark'
+}
+
+tasks.register('stageNineSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageNineSmoke'
+    def home = layout.buildDirectory.dir('stage-nine-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+
+// Focused isolated-profile GUI regression for Stage 10 continuation.
+tasks.register('stageTenContinuationSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageTenContinuationSmoke'
+    def home = layout.buildDirectory.dir('stage-ten-continuation-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}
+
+// Isolated GUI test for local clone and explicit reviewed push.
+tasks.register('stageTenGitCompletionSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.StageTenGitCompletionSmoke'
+    // A real clone deliberately refuses to nest under any existing .git. The
+    // build checkout may itself live in a repository; isolate the GUI test.
+    def isolatedHome = null
+    doFirst {
+        isolatedHome = java.nio.file.Files.createTempDirectory('orbita-git-gui-home-').toFile()
+        systemProperty 'user.home', isolatedHome.absolutePath
+        systemProperty 'java.util.prefs.userRoot', isolatedHome.absolutePath
+    }
+    doLast { if (isolatedHome != null) delete(isolatedHome) }
+    systemProperty 'jw.demo', 'true'
+}
+
+// Regression: real note toolbar, rich-text roundtrip and recovery isolation.
+tasks.register('noteRefinementSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.NoteRefinementSmoke'
+    def home = layout.buildDirectory.dir('note-refinement-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+    if (providers.gradleProperty('headlessFx').orNull == 'true') {
+        systemProperty 'glass.platform', 'Headless'
+        systemProperty 'prism.order', 'sw'
+    }
+}
+
+// Real JavaFX layout regression across the main workspace and small windows.
+tasks.register('interfaceRefinementSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.InterfaceRefinementSmoke'
+    def home = layout.buildDirectory.dir('interface-refinement-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+    if (providers.gradleProperty('headlessFx').orNull == 'true') {
+        systemProperty 'glass.platform', 'Headless'
+        systemProperty 'prism.order', 'sw'
+    }
+}
+
+tasks.register('correctiveNotesSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.CorrectiveNotesSmoke'
+    def home = layout.buildDirectory.dir('corrective-notes-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+    if (providers.gradleProperty('headlessFx').orNull == 'true') { systemProperty 'glass.platform','Headless';systemProperty 'prism.order','sw' }
+}
+
+tasks.register('notePerformanceProbe', JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='workspace.NotePerformanceProbe'
+    def home=layout.buildDirectory.dir('note-performance-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home',home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot',home.get().asFile.absolutePath
+    systemProperty 'jw.demo','true'
+    systemProperty 'probe.seconds',providers.gradleProperty('probeSeconds').orElse('60').get()
+    systemProperty 'probe.runs',providers.gradleProperty('probeRuns').orElse('2').get()
+    if(providers.gradleProperty('headlessFx').orNull=='true'){systemProperty 'glass.platform','Headless';systemProperty 'prism.order','sw'}
+}
+
+// Optional test-only framebuffer patch; never included in the application/distribution.
+tasks.named('interfaceRefinementSmoke') {
+    if (providers.gradleProperty('headlessGraphicsPatch').isPresent()) jvmArgs '--patch-module', 'javafx.graphics='+providers.gradleProperty('headlessGraphicsPatch').get()
+}
+
+// Optional real-data regression; caller's academic.json is only copied into a temporary profile.
+tasks.register('noteProfileSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.NoteProfileSmoke'
+    def isolatedHome = null
+    doFirst {
+        def input = providers.gradleProperty('noteProfileFile').orNull
+        if (!input || !file(input).isFile()) throw new GradleException('Set -PnoteProfileFile=/absolute/path/academic.json')
+        isolatedHome = java.nio.file.Files.createTempDirectory('orbita-note-profile-smoke-').toFile()
+        systemProperty 'user.home', isolatedHome.absolutePath
+        systemProperty 'java.util.prefs.userRoot', isolatedHome.absolutePath
+        systemProperty 'note.profile.file', file(input).absolutePath
+    }
+    doLast { if (isolatedHome != null) delete(isolatedHome) }
+    systemProperty 'jw.demo', 'true'
+    if (providers.gradleProperty('headlessFx').orNull == 'true') { systemProperty 'glass.platform','Headless';systemProperty 'prism.order','sw' }
+}
+
+tasks.register('uiAccountCompletionSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.UiAccountCompletionSmoke'
+    def home = layout.buildDirectory.dir('ui-account-completion-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+    if (providers.gradleProperty('headlessFx').orNull == 'true') { systemProperty 'glass.platform','Headless';systemProperty 'prism.order','sw' }
+}
+
+tasks.register('welcomeCompletionSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.WelcomeCompletionSmoke'
+    def home = layout.buildDirectory.dir('welcome-completion-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    if (providers.gradleProperty('headlessFx').orNull == 'true') { systemProperty 'glass.platform','Headless';systemProperty 'prism.order','sw' }
+}
+
+// Older preview suites use the same headless JavaFX backend as the account checks.
+tasks.withType(JavaExec).configureEach {
+    if (name.endsWith('Smoke') && providers.gradleProperty('headlessFx').orNull == 'true') {
+        systemProperty 'glass.platform', 'Headless'
+        systemProperty 'prism.order', 'sw'
+    }
+}
+
+tasks.register('settingsRegressionSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'workspace.SettingsRegressionSmoke'
+    def home = layout.buildDirectory.dir('settings-regression-home')
+    doFirst { delete(home.get().asFile); home.get().asFile.mkdirs() }
+    systemProperty 'user.home', home.get().asFile.absolutePath
+    systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
+    systemProperty 'jw.demo', 'true'
+}

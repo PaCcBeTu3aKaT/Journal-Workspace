@@ -1,0 +1,30 @@
+package workspace;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.*;import org.junit.jupiter.api.io.TempDir;
+import java.net.*;import java.nio.file.*;import java.nio.charset.StandardCharsets;import java.io.*;import java.util.*;import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.jupiter.api.Assertions.*;
+class GitHubClientTest {
+ @TempDir Path temp;HttpServer server;GitHubClient client;AtomicReference<String> auth=new AtomicReference<>();
+ @BeforeEach void setup()throws Exception{server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.createContext("/repos/example/demo",e->{try{assertEquals("GET",e.getRequestMethod());auth.set(e.getRequestHeaders().getFirst("Authorization"));String path=e.getRequestURI().getPath(),query=e.getRequestURI().getRawQuery();String body="";int code=200;
+  if(path.endsWith("/branches"))body="[{\"name\":\"main\"},{\"name\":\"feature/test\"}]";
+  else if(path.endsWith("/tags"))body="[{\"name\":\"v1\"}]";
+  else if(path.endsWith("/contents"))body="[{\"name\":\"README.md\",\"path\":\"README.md\",\"type\":\"file\",\"size\":5},{\"name\":\"src\",\"path\":\"src\",\"type\":\"dir\",\"size\":0}]";
+  else if(path.endsWith("/contents/src"))body="[{\"name\":\"Main.java\",\"path\":\"src/Main.java\",\"type\":\"file\",\"size\":8}]";
+  else if(path.endsWith("/contents/src/Main.java"))body="class Main {}";
+  else if(path.endsWith("/releases"))body="[{\"tag_name\":\"v1\",\"name\":\"First\",\"body\":\"Notes\",\"assets\":[{\"id\":123,\"name\":\"asset.txt\",\"size\":5}]}]";
+  else if(path.endsWith("/releases/assets/123")){assertEquals("application/octet-stream",e.getRequestHeaders().getFirst("Accept"));body="asset";}
+  else if(path.endsWith("/contents/README.md")){assertEquals("application/vnd.github.raw+json",e.getRequestHeaders().getFirst("Accept"));body="Hello";}
+  else if(path.endsWith("/contents/redirect")){e.getResponseHeaders().set("Location","https://evil.example/secret");code=302;}
+  else if(path.endsWith("/contents/forbidden"))code=403;
+  else if(path.contains("/zipball/"))body="ZIP stub";
+  else body="{\"default_branch\":\"main\",\"description\":\"Demo\"}";
+  byte[] bytes=body.getBytes(StandardCharsets.UTF_8);e.sendResponseHeaders(code,bytes.length);try(var out=e.getResponseBody()){out.write(bytes);}
+ }finally{e.close();}});server.createContext("/user",e->{String body=e.getRequestURI().getPath().equals("/user/repos")?"[{\"full_name\":\"example/demo\",\"default_branch\":\"main\"}]":"{\"login\":\"example\"}";byte[] b=body.getBytes(StandardCharsets.UTF_8);e.sendResponseHeaders(200,b.length);try(var out=e.getResponseBody()){out.write(b);}});server.createContext("/search/repositories",e->{byte[] b="{\"items\":[{\"full_name\":\"example/demo\",\"default_branch\":\"main\"}]}".getBytes(StandardCharsets.UTF_8);e.sendResponseHeaders(200,b.length);try(var out=e.getResponseBody()){out.write(b);}});server.start();client=new GitHubClient(URI.create("http://127.0.0.1:"+server.getAddress().getPort()),"local-test-token");}
+ @AfterEach void close(){client.close();server.stop(0);}
+ @Test void parsesOnlyRepositoryAddresses(){assertEquals("example/demo",GitHubClient.Repo.parse("https://github.com/example/demo.git/").toString());assertThrows(IllegalArgumentException.class,()->GitHubClient.Repo.parse("https://evil.example/example/demo"));assertThrows(IllegalArgumentException.class,()->GitHubClient.Repo.parse("https://github.com/example/demo/tree/main"));assertThrows(IllegalArgumentException.class,()->GitHubClient.Repo.parse("example/.."));}
+ @Test void browsesBranchesTagsDirectoriesAndPreviews()throws Exception{var r=GitHubClient.Repo.parse("example/demo");assertEquals("main",client.info(r).defaultBranch());assertEquals(List.of("main","feature/test"),client.branches(r));assertEquals(List.of("v1"),client.tags(r));var root=client.list(r,"feature/test","");assertTrue(root.getFirst().directory());assertEquals("Main.java",client.list(r,"main","src").getFirst().name());assertEquals("Hello",client.preview(r,"main",root.getLast()));assertEquals("Bearer local-test-token",auth.get());}
+ @Test void downloadsWithoutOverwriteAndProtectsServicePaths()throws Exception{var r=GitHubClient.Repo.parse("example/demo");var e=client.list(r,"main","").getLast();Files.writeString(temp.resolve("README.md"),"original");Path result=client.download(r,"main",e,temp,temp);assertNotEquals(temp.resolve("README.md"),result);assertEquals("original",Files.readString(temp.resolve("README.md")));assertEquals("Hello",Files.readString(result));Path hidden=Files.createDirectory(temp.resolve(".journal"));assertThrows(IOException.class,()->client.download(r,"main",e,temp,hidden));assertThrows(IllegalArgumentException.class,()->client.list(r,"main","../outside"));assertEquals("ZIP stub",Files.readString(client.archive(r,"main",temp,temp)));}
+ @Test void accountSearchAndReleases()throws Exception{var r=GitHubClient.Repo.parse("example/demo");assertEquals("example",client.account());assertEquals(r,client.ownRepositories().getFirst().repo());assertEquals(r,client.search("demo").getFirst().repo());var rel=client.releases(r).getFirst();assertEquals("v1",rel.tag());assertEquals("asset",Files.readString(client.asset(r,rel.assets().getFirst(),temp,temp)));client.setToken("");assertThrows(IOException.class,client::account);}
+ @Test void downloadsFolderAsValidZip()throws Exception{var r=GitHubClient.Repo.parse("example/demo");var entry=client.list(r,"main","").getFirst();Path result=client.directory(r,"main",entry,temp,temp);try(var z=new java.util.zip.ZipFile(result.toFile())){assertEquals("class Main {}",new String(z.getInputStream(z.getEntry("src/Main.java")).readAllBytes(),StandardCharsets.UTF_8));}}
+ @Test void rejectsExternalRedirectAndReportsRateLimit(){var r=GitHubClient.Repo.parse("example/demo");assertThrows(IOException.class,()->client.preview(r,"main",new GitHubClient.Entry("redirect","redirect","file",1)));var error=assertThrows(IOException.class,()->client.preview(r,"main",new GitHubClient.Entry("forbidden","forbidden","file",1)));assertTrue(error.getMessage().contains("лимит"));}
+}

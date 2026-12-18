@@ -1,0 +1,50 @@
+package ru.javajournal.core.api;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import ru.javajournal.core.model.HomeworkStatus;
+import ru.javajournal.core.service.WorkSubmission;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import okhttp3.MultipartBody;
+import okio.Buffer;
+import static org.junit.jupiter.api.Assertions.*;
+
+class SubmissionTransportTest {
+    private final ObjectMapper json=new ObjectMapper();
+    private static WorkSubmission.Form form(){return new WorkSubmission.Form("42",0,List.of(),"ответ",0,30,4,List.of(1,3),"отзыв");}
+    private static String part(MultipartBody body,String name)throws IOException{
+        for(var part:body.parts())if(part.headers().get("Content-Disposition").contains("name=\""+name+"\"")){Buffer buffer=new Buffer();part.body().writeTo(buffer);return buffer.readUtf8();}
+        throw new AssertionError("Missing part: "+name);
+    }
+    @Test void defaultTimeAndFeedbackContractWithoutNetwork()throws Exception{
+        var form=form();var calls=new AtomicInteger();
+        try(var prepared=WorkSubmission.prepare(form)){
+            var result=TopAcademySource.submitPrepared(form,prepared,"test-token",request->{
+                int n=calls.incrementAndGet();var buffer=new Buffer();request.body().writeTo(buffer);String body=buffer.readUtf8();
+                if(n==1){assertTrue(request.url().encodedPath().endsWith("/homework/operations/create"));assertEquals("30",part((MultipartBody)request.body(),"spentTimeMin"));assertEquals("0",part((MultipartBody)request.body(),"spentTimeHour"));assertTrue(body.contains("ответ"));return json.readTree("{\"data\":{\"id\":\"accepted\"}}");}
+                assertTrue(request.url().encodedPath().endsWith("/homework/evaluation/operations/save"));assertTrue(body.contains("\"tags\":[1,3]"));return json.createObjectNode();
+            });assertEquals("accepted",result.submissionId());assertTrue(result.reviewSaved());assertEquals(2,calls.get());
+        }
+    }
+    @Test void partialSuccessNeverRepeatsCreate()throws Exception{
+        var form=form();var calls=new AtomicInteger();try(var prepared=WorkSubmission.prepare(form)){
+            var result=TopAcademySource.submitPrepared(form,prepared,"test-token",request->{if(calls.incrementAndGet()==1)return json.readTree("{\"id\":123}");throw new IOException("feedback unavailable");});
+            assertEquals("123",result.submissionId());assertFalse(result.reviewSaved());assertEquals(2,calls.get());
+        }
+    }
+    @Test void unknownAndMissingIdDoNotRetryOrSendFeedback()throws Exception{
+        var form=form();try(var prepared=WorkSubmission.prepare(form)){
+            var calls=new AtomicInteger();assertThrows(IOException.class,()->TopAcademySource.submitPrepared(form,prepared,"test-token",request->{calls.incrementAndGet();throw new IOException("connection lost");}));assertEquals(1,calls.get());
+            assertThrows(IOException.class,()->TopAcademySource.submitPrepared(form,prepared,"test-token",request->{calls.incrementAndGet();return json.createObjectNode();}));assertEquals(2,calls.get());
+        }
+    }
+    @Test void returnedStatusOverridesOldGrade()throws Exception{
+        var node=json.readTree("{\"id\":42,\"status\":1,\"status_name\":\"Возвращено на доработку\",\"mark\":3}");
+        assertEquals(HomeworkStatus.returned,TopAcademySource.parseHomework(node,1,"42").status());
+    }
+    @Test void accessDenialIsNotTreatedAsEmptyPagination()throws Exception{
+        assertThrows(TopAcademySource.AccessDeniedException.class,()->TopAcademySource.collectHomework((type,status,page)->{throw new TopAcademySource.AccessDeniedException("403");}));
+    }
+}

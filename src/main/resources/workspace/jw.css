@@ -1,0 +1,661 @@
+.root { -fx-font-family: "PT Sans"; -fx-background-color: -jw-bg; -fx-base: -jw-surface; -fx-control-inner-background: -jw-bg; -fx-accent: -jw-surface; -fx-focus-color: -jw-accent; -fx-faint-focus-color: transparent; -fx-text-fill: -jw-text; }
+.label, .check-box, .radio-button { -fx-text-fill: -jw-text; }
+.sidebar { -fx-background-color: -jw-side; -fx-padding: 25 14 18 14; }
+.brand { -fx-font-family: "PT Sans"; -fx-font-size: 17px; -fx-font-weight: bold; -fx-padding: 0 8 20 8; }
+.page { -fx-spacing: 12; -fx-padding: 28 30 18 30; -fx-background-color: -jw-bg; }
+.heading { -fx-font-family: "PT Sans"; -fx-font-size: 26px; -fx-font-weight: bold; }
+.section-title { -fx-font-family: "PT Sans"; -fx-font-size: 19px; -fx-font-weight: bold; }
+.muted { -fx-text-fill: -jw-muted; }
+.button, .toggle-button, .combo-box, .color-picker, .text-field, .text-area, .menu-button { -fx-background-color: -jw-surface; -fx-background-radius: 6px; -fx-border-width: 0; -fx-text-fill: -jw-text; -fx-padding: 7 11 7 11; }
+.button:hover, .toggle-button:hover, .menu-button:hover { -fx-background-color: -jw-hover; }
+.button:pressed, .toggle-button:pressed { -fx-background-color: -jw-pressed; }
+.button:focus-visible, .toggle-button:focus-visible, .text-field:focus-visible, .combo-box:focus-visible, .color-picker:focus-visible { -fx-border-color: -jw-accent; -fx-border-width: 1; -fx-border-radius: 6px; -fx-padding: 6 10 6 10; }
+.nav { -fx-background-color: transparent; -fx-alignment: center-left; -fx-padding: 9 10; -fx-max-width: infinity; }
+.nav:selected, .nav:hover { -fx-background-color: -jw-surface; }
+.primary { -fx-background-color: -jw-accent; -fx-text-fill: -jw-bg; -fx-font-weight: bold; }
+.primary:hover { -fx-background-color: -jw-accent; }
+.primary .jw-icon { -fx-stroke: -jw-bg; }
+.jw-icon { -fx-stroke: -jw-text; -fx-stroke-width: 1.8; }
+.text-input { -fx-text-fill: -jw-text; -fx-prompt-text-fill: -jw-muted; -fx-highlight-fill: -jw-surface; -fx-highlight-text-fill: -jw-text; }
+.table-view, .list-view, .scroll-pane, .scroll-pane > .viewport { -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.table-view .column-header-background, .table-view .column-header, .table-view .filler { -fx-background-color: -jw-bg; -fx-border-width: 0; }
+.table-view .column-header .label { -fx-text-fill: -jw-muted; -fx-alignment: center-left; -fx-font-weight: normal; }
+.table-row-cell, .list-cell { -fx-background-color: -jw-bg; -fx-border-width: 0; -fx-text-fill: -jw-text; -fx-cell-size: 42px; }
+.table-row-cell:filled:hover, .list-cell:filled:hover, .table-row-cell:filled:selected, .list-cell:filled:selected { -fx-background-color: -jw-surface; }
+.table-cell { -fx-text-fill: -jw-text; -fx-border-color: transparent; -fx-alignment: center-left; -fx-padding: 7 8; }
+.list-cell { -fx-padding: 8 10; }
+.combo-box .list-cell { -fx-background-color: transparent; -fx-text-fill: -jw-text; }
+.combo-box-popup .list-view { -fx-background-color: -jw-surface; }
+.combo-box-popup .list-cell:filled:hover { -fx-background-color: -jw-hover; }
+.context-menu { -fx-background-color: -jw-surface; -fx-background-radius: 6; -fx-padding: 5; }
+.menu-item:focused { -fx-background-color: -jw-hover; }
+.status { -fx-background-color: -jw-side; -fx-padding: 7 18; }
+.progress-bar > .track { -fx-background-color: -jw-surface; }
+.progress-bar > .bar { -fx-background-color: -jw-accent; -fx-background-insets: 0; }
+.dialog-pane { -fx-background-color: -jw-bg; }
+.dialog-pane .header-panel { -fx-background-color: -jw-side; }
+.file-tile { -fx-background-color: transparent; -fx-alignment: center; -fx-text-alignment: center; }
+.file-tile:selected, .file-tile:hover { -fx-background-color: -jw-surface; }
+.file-tile .jw-icon { -fx-stroke-width: 1.5; }
+
+.check-box > .box { -fx-background-color: -jw-surface; -fx-background-radius: 3; }
+.check-box:selected > .box { -fx-background-color: -jw-accent; }
+.check-box:selected > .box > .mark { -fx-background-color: -jw-bg; }
+.combo-box { -fx-padding: 0 8; }
+.combo-box > .list-cell { -fx-padding: 7 6; -fx-cell-size: 34; }
+.button { -fx-min-height: 36px; }
+.file-tile .file-name { -fx-text-alignment: center; -fx-alignment: top-center; }
+.file-tile:cut, .list-cell:cut { -fx-opacity: 0.48; }
+.dialog-pane > .content { -fx-padding: 14 16 12 16; }
+.dialog-pane .button-bar { -fx-padding: 8 16 14 16; }
+.dialog-pane .text-area .content { -fx-background-color: -jw-surface; }
+
+.breadcrumb { -fx-background-color: transparent; -fx-padding: 3 6; -fx-min-height: 28px; }
+.file-tile:drop-target, .list-cell:drop-target { -fx-background-color: -jw-hover; -fx-border-color: -jw-accent; -fx-border-radius: 6px; }
+
+.nav:selected .jw-icon, .file-tile:selected .jw-icon, .list-cell:selected .jw-icon { -fx-stroke: -jw-accent; }
+.slider .track { -fx-background-color: -jw-surface; -fx-background-radius: 3px; -fx-background-insets: 0; }
+.slider .thumb { -fx-background-color: -jw-accent; -fx-background-insets: 0; -fx-effect: null; }
+.axis { -fx-tick-label-fill: -jw-muted; }
+
+.palette-hex { -fx-font-size: 11px; }
+
+.editor-toolbar { -fx-padding: 10 12; -fx-background-color: -jw-side; -fx-alignment: center-left; }
+.editor-sidebar { -fx-padding: 12; -fx-background-color: -jw-side; }
+.editor-footer { -fx-padding: 7 12; -fx-background-color: -jw-side; }
+.editor-terminal { -fx-padding: 8 12; -fx-background-color: -jw-side; }
+.editor-console { -fx-font-family: Monospaced; }
+.editor-root .split-pane { -fx-background-color: -jw-bg; -fx-padding: 0; }
+.editor-root .split-pane-divider { -fx-background-color: -jw-side; -fx-padding: 2; }
+.editor-root .tab-pane .tab-header-area .tab-header-background { -fx-background-color: -jw-side; }
+.editor-root .tab { -fx-background-color: -jw-side; -fx-padding: 6 12; }
+.editor-root .tab:selected { -fx-background-color: -jw-surface; }
+.editor-root .tab-label { -fx-text-fill: -jw-text; }
+.editor-root .code-area { -fx-background-color: -jw-bg; -fx-text-fill: -jw-text; -fx-padding: 0; }
+.editor-root .code-area .caret { -fx-stroke: -jw-text; }
+.editor-root .code-area .selection-highlight { -fx-fill: -jw-pressed; -fx-stroke: null; }
+.editor-root .code-area .caret-line { -fx-fill: -jw-surface; -fx-stroke: null; }
+.editor-root .code-area:focused { -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-background-radius: 0; }
+.editor-root .code-area .left-side { -fx-background-color: -jw-side; }
+.editor-root .code-area .line-number-decorator { -fx-text-fill: -jw-muted; }
+.editor-root .editor-console .content { -fx-background-color: -jw-bg; }
+.editor-root .editor-console { -fx-padding: 0; }
+.editor-root .code-area .line-number { -fx-text-fill: -jw-muted; }
+
+/* Compact file navigation; both controls share a scalable minimum height. */
+.file-navigation > .button, .file-navigation > .file-search {
+    -fx-min-height: 2.6em;
+    -fx-pref-height: 2.6em;
+    -fx-max-height: 2.6em;
+}
+.breadcrumb-bar { -fx-min-height: 2em; -fx-pref-height: 2em; -fx-max-height: 2.7em; }
+.breadcrumb-bar .breadcrumb { -fx-min-height: 1.8em; -fx-padding: 2 6; }
+/* Shared toolbar sizing; selection UI is shown only when useful. */
+.combo-box, .menu-button, .file-search { -fx-min-height: 36px; -fx-pref-height: 36px; }
+.file-navigation > .button,.file-navigation > .file-search { -fx-min-height: 2.6em; -fx-pref-height: 2.6em; -fx-max-height: 2.6em; }
+.selection-bar { -fx-padding: 7 9; -fx-background-color: -jw-side; -fx-background-radius: 6; }
+.marquee { -fx-fill: derive(-jw-accent, 0%); -fx-stroke: -jw-accent; -fx-stroke-width: 1; -fx-opacity: .27; }
+.active-tab { -fx-background-color: -jw-pressed; }
+.jw-context { -fx-background-color: -jw-surface; -fx-padding: 5; }
+.jw-context .label { -fx-text-fill: -jw-text; }
+/* MenuButton has its own inner label and arrow padding, unlike Button. */
+.menu-button { -fx-padding: 0 8; -fx-min-height: 2.6em; -fx-pref-height: 2.6em; }
+.menu-button > .label { -fx-padding: 0 5 0 3; -fx-text-fill: -jw-text; }
+.menu-button > .arrow-button { -fx-padding: 0 6; }
+.combo-box.toolbar-control { -fx-min-height: 2.6em; -fx-pref-height: 2.6em; }
+.status { -fx-background-color: -jw-surface; -fx-background-radius: 8; -fx-padding: 9 10; }
+.selection-bar { -fx-background-color: -jw-side; }
+.file-tile:hover { -fx-background-color: -jw-hover; }
+.file-tile:selected { -fx-background-color: -jw-pressed; }
+.window-header { -fx-background-color: -jw-side; -fx-min-height: 34; }
+.file-split { -fx-background-color: -jw-bg; -fx-padding: 0; }
+.file-split > .split-pane-divider { -fx-background-color: -jw-side; -fx-padding: 0 3; }
+/* Shared region dimensions are bound by the controller; avoid skin-specific insets. */
+.uniform-control { -fx-background-insets: 0; -fx-border-insets: 0; }
+.text-field.uniform-control { -fx-padding: 0 11; }
+.combo-box.uniform-control { -fx-padding: 0 8; }
+.combo-box.uniform-control > .list-cell { -fx-padding: 0 6; -fx-cell-size: 30; }
+.button.uniform-control { -fx-padding: 0 11; }
+.menu-button.uniform-control { -fx-padding: 0 8; }
+.uniform-control:focus-visible { -fx-border-width: 1; }
+.inline-rename { -fx-padding: 0; -fx-font-size: 13px; }
+.inline-rename .content { -fx-padding: 4; }
+.inline-rename .scroll-pane { -fx-background-color: -jw-surface; }
+.breadcrumb-arrow { -fx-background-color: transparent; -fx-padding: 0; -fx-min-width: 20; -fx-pref-width: 20; -fx-max-width: 20; -fx-min-height: 28; -fx-pref-height: 28; }
+.breadcrumb-arrow > .label { -fx-padding: 0; }
+.breadcrumb-arrow > .arrow-button { -fx-padding: 0 4; }
+.address-active { -fx-background-color: -jw-side; -fx-background-radius: 6px; }
+.address-active .breadcrumb-bar, .address-active .breadcrumb-bar > .viewport { -fx-background-color: transparent; }
+
+/* Geometry has original stroke weights; theme changes paint only. */
+.jw-icon-stroke { -fx-stroke: -jw-text; }
+.jw-icon-fill { -fx-fill: -jw-text; }
+.primary .jw-icon-stroke { -fx-stroke: -jw-bg; }
+.primary .jw-icon-fill { -fx-fill: -jw-bg; }
+.nav:selected .jw-icon-stroke, .file-tile:selected .jw-icon-stroke, .list-cell:selected .jw-icon-stroke { -fx-stroke: -jw-accent; }
+.nav:selected .jw-icon-fill, .file-tile:selected .jw-icon-fill, .list-cell:selected .jw-icon-fill { -fx-fill: -jw-accent; }
+.window-header { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.uniform-control, .uniform-control:focus-visible { -fx-background-insets: 0; -fx-border-insets: 0; }
+.text-field.uniform-control, .text-field.uniform-control:focus-visible { -fx-padding: 0 11; }
+.button.uniform-control, .button.uniform-control:focus-visible { -fx-padding: 0 11; }
+.combo-box.uniform-control, .combo-box.uniform-control:focus-visible { -fx-padding: 0 8; }
+
+/* Shared control skin, including scrollbars nested inside virtualized views. */
+.root { -fx-background-insets: 0; }
+.dialog-pane, .dialog-pane > .button-bar, .dialog-pane > .content { -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-border-width: 0; }
+.scroll-bar, .scroll-bar > .track, .scroll-bar > .track-background, .scroll-pane > .corner, .virtual-flow > .corner {
+    -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-background-radius: 0; -fx-padding: 0;
+}
+.scroll-bar:vertical { -fx-pref-width: 10px; }
+.scroll-bar:horizontal { -fx-pref-height: 10px; }
+.scroll-bar > .thumb { -fx-background-color: -jw-muted; -fx-background-insets: 2; -fx-background-radius: 6px; }
+.scroll-bar > .thumb:hover, .scroll-bar > .thumb:pressed { -fx-background-color: -jw-accent; }
+.scroll-bar:vertical > .increment-button, .scroll-bar:vertical > .decrement-button { -fx-padding: 0; -fx-pref-height: 0; -fx-max-height: 0; }
+.scroll-bar:horizontal > .increment-button, .scroll-bar:horizontal > .decrement-button { -fx-padding: 0; -fx-pref-width: 0; -fx-max-width: 0; }
+.scroll-bar > .increment-button, .scroll-bar > .decrement-button, .scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-background-color: transparent; -fx-padding: 0; -fx-shape: null; }
+.file-split > .split-pane-divider { -fx-background-color: -jw-surface; -fx-background-insets: 0 2; -fx-padding: 0 3; }
+.file-split > .split-pane-divider:hover { -fx-background-color: -jw-accent; }
+.split-pane-divider > .horizontal-grabber, .split-pane-divider > .vertical-grabber { -fx-background-color: transparent; -fx-padding: 0; }
+.repository-preview, .document-preview { -fx-padding: 0; -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-font-family: "PT Sans"; }
+.repository-preview.repository-code { -fx-font-family: "Monospaced"; }
+.repository-preview .content, .document-preview .content { -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-padding: 8 12; }
+.text-area > .scroll-pane { -fx-background-insets: 0; }
+.office-tabs .tab-header-background { -fx-background-color: -jw-side; -fx-background-insets: 0; }
+.office-tabs .tab { -fx-background-color: -jw-side; -fx-background-insets: 0; -fx-padding: 6 12; }
+.office-tabs .tab:selected { -fx-background-color: -jw-surface; }
+.office-tabs .tab-label { -fx-text-fill: -jw-text; }
+.office-tabs .tab-content-area { -fx-background-color: -jw-bg; }
+.office-sheet .table-row-cell { -fx-cell-size: 2.8em; }
+.office-sheet .table-cell { -fx-padding: 5 8; -fx-border-color: transparent -jw-surface -jw-surface transparent; -fx-border-width: 0 1 1 0; }
+.office-sheet .table-cell:selected { -fx-background-color: -jw-pressed; -fx-text-fill: -jw-text; }
+.office-sheet .column-header { -fx-background-color: -jw-side; }
+
+/* Shared flat arrow and popup skins. Keep native controls and keyboard navigation. */
+.combo-box > .arrow-button, .combo-box-base > .arrow-button, .menu-button > .arrow-button {
+    -fx-background-color: transparent; -fx-background-insets: 0; -fx-border-width: 0; -fx-padding: 0 7;
+}
+.combo-box > .arrow-button > .arrow, .menu-button > .arrow-button > .arrow {
+    -fx-background-color: -jw-muted; -fx-background-insets: 0;
+    -fx-shape: "M 1 1 L 5 5 L 9 1 L 8 0 L 5 3 L 2 0 Z";
+    -fx-scale-shape: true; -fx-padding: 3 5;
+}
+.combo-box:editable > .text-field, .combo-box:editable > .text-field:focused {
+    -fx-background-color: transparent; -fx-border-width: 0; -fx-padding: 0 6;
+}
+.context-menu, .jw-context { -fx-background-insets: 0; -fx-border-width: 0; -fx-padding: 3; -fx-background-radius: 6; -fx-effect: null; }
+.context-menu .menu-item { -fx-padding: 7 11; -fx-background-radius: 4; }
+.context-menu .menu-item > .right-container { -fx-padding: 0 0 0 14; }
+.context-menu .menu-item > .right-container > .arrow { -fx-background-color: -jw-muted; }
+.context-menu .separator .line { -fx-border-color: -jw-hover; -fx-border-width: 1 0 0 0; }
+.repository-code-area { -fx-background-color: -jw-bg; -fx-text-fill: -jw-text; }
+.repository-code-area .selection-highlight { -fx-fill: -jw-pressed; }
+.repository-code-area .caret { -fx-stroke: -jw-text; }
+.repository-code-area .left-side { -fx-background-color: -jw-side; }
+.repository-code-area .line-number { -fx-text-fill: -jw-muted; }
+.markdown-document { -fx-padding: 16; -fx-background-color: -jw-bg; }
+.markdown-line Text { -fx-fill: -jw-text; }
+.markdown-h1 Text { -fx-font-size: 1.65em; -fx-font-weight: bold; }
+.markdown-h2 Text { -fx-font-size: 1.35em; -fx-font-weight: bold; }
+.markdown-h3 Text, .markdown-h4 Text, .markdown-h5 Text, .markdown-h6 Text { -fx-font-size: 1.12em; -fx-font-weight: bold; }
+.markdown-line .markdown-bold { -fx-font-weight: bold; }
+.markdown-line .markdown-code { -fx-font-family: Monospaced; }
+.markdown-line .markdown-link, .markdown-quote Text { -fx-fill: -jw-muted; }
+
+.download-progress > .track { -fx-background-radius: 3; -fx-background-insets: 0; }
+.download-progress > .bar { -fx-background-radius: 3; -fx-padding: 0; }
+.download-name { -fx-font-weight: bold; }
+
+/* Academic Workspace */
+.calendar-day { -fx-background-color: -jw-side; -fx-padding: 7; }
+.calendar-day:hover, .calendar-selected { -fx-background-color: -jw-surface; }
+.calendar-today { -fx-font-weight: bold; -fx-text-fill: -jw-accent; }
+.academic-event { -fx-padding: 8 10; -fx-background-color: -jw-side; }
+.academic-event:hover { -fx-background-color: -jw-surface; }
+.zebra-table .table-row-cell:filled:odd, .office-sheet .table-row-cell:filled:odd { -fx-background-color: -jw-side; }
+.zebra-table .table-row-cell:filled:selected, .zebra-table .table-row-cell:filled:hover, .office-sheet .table-row-cell:filled:selected { -fx-background-color: -jw-surface; }
+.plain-editor { -fx-font-family: "PT Sans"; -fx-background-color: -jw-bg; }
+.plain-editor .content { -fx-background-color: -jw-bg; -fx-padding: 12; }
+.markdown-selection { -fx-fill: -jw-accent; -fx-opacity: 0.30; -fx-stroke: null; }
+.markdown-italic { -fx-font-style: italic; }
+.md-heading-1 { -fx-font-size: 1.65em; -fx-font-weight: bold; }
+.md-heading-2 { -fx-font-size: 1.35em; -fx-font-weight: bold; }
+.md-heading-3,.md-heading-4,.md-heading-5,.md-heading-6 { -fx-font-size: 1.12em; -fx-font-weight: bold; }
+
+.markdown-rich { -fx-background-color: -jw-bg; -fx-control-inner-background: -jw-bg; -fx-text-fill: -jw-text; -fx-highlight-fill: -jw-pressed; -fx-highlight-text-fill: -jw-text; }
+.markdown-rich .selection-highlight { -fx-fill: -jw-pressed; }
+/* Shared popup geometry: native and custom rows use the same vertical metric. */
+.context-menu .menu-item { -fx-padding: 7 11; -fx-min-height: 2.45em; }
+.context-menu .menu-item > .graphic-container { -fx-min-width: 1.65em; -fx-pref-width: 1.65em; -fx-padding: 0 7 0 0; }
+.context-menu .menu-item > .label { -fx-padding: 0; }
+.address-active > .scroll-pane, .address-active > .scroll-pane > .viewport { -fx-background-color: transparent; }
+.jw-date-picker, .jw-date-picker > .arrow-button { -fx-background-color: -jw-surface; }
+.date-picker-popup, .date-picker-popup > .month-year-pane { -fx-background-color: -jw-side; }
+.date-picker-popup .day-cell { -fx-background-color: -jw-bg; -fx-text-fill: -jw-text; }
+.date-picker-popup .day-cell:hover, .date-picker-popup .selected { -fx-background-color: -jw-hover; }
+.titled-pane > .title, .titled-pane > .content { -fx-background-color: -jw-side; -fx-border-width: 0; }
+.office-sheet .table-row-cell { -fx-background-radius: 0; -fx-cell-size: 2.2em; }
+.office-sheet .table-cell { -fx-border-color: transparent -jw-hover -jw-hover transparent; }
+
+.office-word { -fx-background-color: #faf9f6; -fx-control-inner-background: #faf9f6; -fx-highlight-fill: #d3ddc2; -fx-highlight-text-fill: #252525; }
+.office-word .selection-highlight { -fx-fill: #d3ddc2; }
+
+/* 0.5 refinement: identical control geometry and clear completed states */
+.editor-toolbar .button, .editor-toolbar .menu-button { -fx-min-height: 2.55em; -fx-pref-height: 2.55em; -fx-max-height: 2.55em; }
+.editor-root .code-area .scroll-bar:vertical { -fx-pref-width: 13px; }
+.editor-root .code-area .scroll-bar:horizontal { -fx-pref-height: 13px; }
+.event-complete { -fx-background-color: -jw-bg; }
+.event-complete-title .text { -fx-strikethrough: true; -fx-fill: -jw-muted; }
+.event-check { -fx-background-color: transparent; -fx-padding: 5; }
+.event-extra > .title > .arrow-button > .arrow { -fx-shape: "M 0 0 L 6 6 L 0 12 L 2 12 L 8 6 L 2 0 Z"; -fx-background-color: -jw-muted; }
+.text-area .content { -fx-background-insets: 0; -fx-border-width: 0; }
+
+.combo-box-popup .list-cell { -fx-min-height: 2.45em; -fx-padding: 7 11; }
+/* Editor layout: independent menu, toolbar and fixed-width navigation. */
+.editor-menubar { -fx-background-color: -jw-side; -fx-padding: 2 7; }
+.editor-menubar > .container > .menu-button { -fx-background-color: transparent; -fx-padding: 4 9; }
+.editor-menubar > .container > .menu-button:hover, .editor-menubar > .container > .menu-button:showing { -fx-background-color: -jw-hover; }
+.editor-toolbar { -fx-padding: 6 10; }
+.editor-toolbar .button, .editor-toolbar .menu-button { -fx-background-color: transparent; }
+.editor-toolbar .button:hover, .editor-toolbar .menu-button:hover { -fx-background-color: -jw-surface; }
+.editor-toolbar #editor-run { -fx-background-color: -jw-surface; }
+.editor-sidebar { -fx-padding: 8 10; }
+.editor-footer { -fx-padding: 4 10; }
+.editor-footer-action { -fx-background-color: transparent; -fx-padding: 3 6; }
+.editor-footer-action:hover { -fx-background-color: -jw-surface; }
+.editor-sidebar .menu-button { -fx-background-color: transparent; }
+.office-slide-list .list-cell { -fx-padding: 5; }
+.office-sheet .table-row-cell:filled:odd { -fx-background-color: -jw-bg; }
+.editor-menubar .arrow-button, .editor-icon-menu > .arrow-button { -fx-padding: 0; }
+.editor-menubar .arrow, .editor-icon-menu > .arrow-button > .arrow { -fx-shape: null; -fx-padding: 0; -fx-background-color: transparent; }
+.editor-toolbar .editor-launch-options { -fx-background-color: -jw-surface; -fx-padding: 0 3; }
+.editor-toolbar .editor-launch-options > .label, .editor-icon-menu > .label { -fx-padding: 0; }
+.editor-toolbar .editor-launch-options > .arrow-button { -fx-padding: 0 6; }
+.editor-menubar .menu-button > .arrow-button { -fx-padding: 0; -fx-pref-width: 0; -fx-min-width: 0; -fx-max-width: 0; -fx-opacity: 0; }
+.office-slide-list .list-cell .label { -fx-text-fill: -jw-text; }
+
+/* Terminal and fold gutter: no decorative borders or additional cards. */
+.fold-gutter { -fx-padding: 0 3 0 0; -fx-alignment: center-right; }
+.fold-gutter .line-number { -fx-text-fill: -jw-muted; }
+.terminal-view, .terminal-view .scroll-pane, .terminal-view .scroll-pane > .viewport { -fx-background-color: -jw-bg; -fx-background-insets: 0; -fx-padding: 0; }
+
+/* Shared single-line control dimensions. Text areas, list cells, tabs, header bar and icon-only
+   calendar-day controls retain their content-driven sizes. Bound file controls use the same ratio. */
+.button, .toggle-button, .menu-button, .combo-box, .text-field, .color-picker, .date-picker, .spinner {
+    -fx-min-height: 2.57142857em; -fx-pref-height: 2.57142857em;
+    -fx-background-insets: 0; -fx-border-insets: 0;
+}
+.button, .toggle-button, .text-field { -fx-padding: 0 11; }
+.button:focus-visible, .toggle-button:focus-visible, .text-field:focus-visible { -fx-padding: 0 10; }
+.combo-box > .list-cell, .combo-box.uniform-control > .list-cell { -fx-padding: 0 6; -fx-cell-size: 2.3em; }
+.combo-box:editable > .text-field, .date-picker > .text-field, .spinner > .text-field { -fx-min-height: 0; -fx-pref-height: -1; -fx-padding: 0 7; }
+.context-menu .menu-item, .combo-box-popup .list-cell { -fx-min-height: 2.57142857em; -fx-pref-height: 2.57142857em; -fx-padding: 0 11; }
+.context-menu .menu-item > .graphic-container, .context-menu .menu-item > .left-container { -fx-alignment: center-left; }
+.context-menu .menu-item > .label { -fx-padding: 0; -fx-alignment: center-left; }
+.breadcrumb-bar .breadcrumb, .breadcrumb { -fx-min-height: 1.8em; -fx-pref-height: 1.8em; -fx-padding: 0 6; }
+.editor-menubar > .container > .menu-button { -fx-min-height: 2em; -fx-pref-height: 2em; -fx-padding: 0 9; }
+.editor-root .editor-toolbar .button, .editor-root .editor-toolbar .menu-button { -fx-min-height: 2.57142857em; -fx-pref-height: 2.57142857em; -fx-max-height: 2.57142857em; }
+.editor-footer-action { -fx-min-height: 1.7em; -fx-pref-height: 1.7em; -fx-padding: 0 5; }
+
+.sidebar-host, .sidebar-resize { -fx-background-color: -jw-side; }
+.sidebar-resize:hover { -fx-background-color: -jw-muted; }
+.sidebar:compact { -fx-padding: 25 6 18 6; }
+.sidebar:compact .brand { -fx-padding: 0 0 20 0; }
+.sidebar:compact .nav { -fx-padding: 9 5; }
+.nav:reordering { -fx-background-color: -jw-surface; }
+
+/* Photos are opt-in and limited to the main workspace surface, not document pixels. */
+.photo-underlay .sidebar, .photo-underlay .sidebar-host, .photo-underlay .sidebar-resize, .photo-underlay .page, .photo-underlay .window-header, .photo-underlay .status, .photo-underlay .scroll-pane, .photo-underlay .scroll-pane > .viewport, .photo-underlay .file-split, .photo-underlay .list-view, .photo-underlay .table-view, .photo-underlay .table-view .column-header-background, .photo-underlay .table-view .column-header, .photo-underlay .table-view .filler, .photo-underlay .table-row-cell, .photo-underlay .list-cell { -fx-background-color: transparent; }
+.photo-underlay .table-row-cell:filled:selected, .photo-underlay .table-row-cell:filled:hover, .photo-underlay .list-cell:filled:selected, .photo-underlay .list-cell:filled:hover { -fx-background-color: -jw-surface; }
+
+.code-area.photo-underlay .virtual-flow, .code-area.photo-underlay .virtual-flow .sheet, .terminal-view.photo-underlay .scroll-pane, .terminal-view.photo-underlay .scroll-pane > .viewport { -fx-background-color: transparent; }
+
+/* Overlay surfaces must remain opaque, independently of photo opacity. */
+.combo-box-popup, .combo-box-popup .list-view, .combo-box-popup .virtual-flow,
+.combo-box-popup .clipped-container, .combo-box-popup .sheet, .combo-box-popup .list-cell,
+.context-menu, .date-picker-popup { -fx-background-color: -jw-side; -fx-opacity: 1; }
+.combo-box-popup .list-cell:filled:hover, .combo-box-popup .list-cell:filled:selected,
+.context-menu .menu-item:focused { -fx-background-color: -jw-hover; }
+.nav, .nav:focused, .nav:focus-visible, .nav:hover, .nav:pressed { -fx-padding: 0 10; -fx-border-insets: 0; }
+.sidebar:compact .nav, .sidebar:compact .nav:focus-visible { -fx-padding: 0; -fx-alignment: center; }
+.sidebar:compact .profile-menu > .arrow-button { -fx-padding: 0; -fx-min-width: 0; -fx-pref-width: 0; -fx-max-width: 0; -fx-opacity: 0; }
+.sidebar:compact .profile-menu > .label { -fx-padding: 0; -fx-alignment: center; }
+.sidebar:compact .profile-menu { -fx-padding: 0; -fx-alignment: center; }
+.zebra-list .list-cell:filled:odd { -fx-background-color: -jw-side; }
+.zebra-list .list-cell:filled:hover, .zebra-list .list-cell:filled:selected { -fx-background-color: -jw-hover; }
+.zebra-list .list-cell { -fx-cell-size: -1; -fx-padding: 10 12; }
+.settings-navigation { -fx-background-color: -jw-side; -fx-padding: 8; }
+.settings-navigation .toggle-button { -fx-alignment: center-left; -fx-background-color: transparent; }
+.settings-navigation .toggle-button:selected, .settings-navigation .toggle-button:hover { -fx-background-color: -jw-surface; }
+.office-sheet .table-row-cell, .office-sheet .table-row-cell:filled:odd, .office-sheet .table-cell { -fx-background-color: white; -fx-text-fill: #202020; -fx-background-radius: 0; }
+.office-sheet .table-cell { -fx-padding: 0 4; -fx-border-color: transparent #dedee3 #dedee3 transparent; -fx-border-width: 0 1 1 0; }
+.office-sheet .table-cell:selected { -fx-background-color: #e0e6f0; -fx-text-fill: #202020; }
+.combo-box-popup, .combo-box-popup .list-view, .combo-box-popup .virtual-flow,
+.combo-box-popup .clipped-container, .combo-box-popup .sheet, .combo-box-popup .list-cell,
+.context-menu, .date-picker-popup { -fx-background-color: -jw-opaque; }
+.combo-box-popup .list-cell:filled:selected, .combo-box-popup .list-cell:filled:hover { -fx-background-color: -jw-hover; }
+.office-sheet .virtual-flow, .office-sheet .clipped-container, .office-sheet .sheet { -fx-background-color: white; }
+.office-sheet .table-cell:selected { -fx-background-color: #e0e6f0; -fx-text-fill: #202020; }
+.pack-checkbox > .box > .mark { -fx-opacity: 0; }
+.pack-check-mark .jw-icon-stroke { -fx-stroke: -jw-bg; }
+.pack-check-mark .jw-icon-fill { -fx-fill: -jw-bg; }
+.pack-check-mixed { -fx-background-color: -jw-bg; }
+
+/* UX refinement II: stable geometry and compact previews. */
+.settings-navigation { -fx-background-radius: 7px; }
+.settings-navigation .toggle-button { -fx-padding: 7 9; }
+.quick-preview > .button-bar { -fx-max-height: 0; -fx-pref-height: 0; -fx-min-height: 0; -fx-padding: 0; -fx-opacity: 0; }
+.quick-preview > .button-bar > .container { -fx-max-height: 0; -fx-pref-height: 0; -fx-min-height: 0; -fx-padding: 0; }
+.page-number-field > .increment-arrow-button, .page-number-field > .decrement-arrow-button { -fx-padding: 0; -fx-pref-width: 0; -fx-min-width: 0; -fx-max-width: 0; -fx-opacity: 0; }
+.page-number-field > .increment-arrow-button > .increment-arrow, .page-number-field > .decrement-arrow-button > .decrement-arrow { -fx-padding: 0; -fx-shape: null; }
+.sound-event-row { -fx-padding: 5 8; -fx-background-color: -jw-side; -fx-background-radius: 6; }
+
+.check-box { -fx-skin: "workspace.PackCheckBoxes$PackSkin"; }
+.check-box > .box > .mark { -fx-background-color: transparent; -fx-opacity: 0; }
+.settings-navigation .toggle-button:focus-visible { -fx-padding: 7 9; -fx-border-insets: 0; }
+.zebra-list .list-cell:filled:even { -fx-background-color: -jw-bg; }
+.zebra-list .list-cell:filled:odd { -fx-background-color: -jw-side; }
+.zebra-list .list-cell:filled:selected, .zebra-list .list-cell:filled:hover { -fx-background-color: -jw-hover; }
+.sound-event-row { -fx-background-color: transparent; }
+.sound-event-row:odd { -fx-background-color: -jw-side; }
+.segmented-audio { -fx-background-color: -jw-side; -fx-background-radius: 6; -fx-padding: 3; }
+.segmented-audio .toggle-button { -fx-background-color: transparent; }
+.segmented-audio .toggle-button:selected { -fx-background-color: -jw-hover; }
+.audio-category-list { -fx-background-color: transparent; -fx-padding: 0; }
+.audio-category-list .list-cell { -fx-background-color: transparent; -fx-padding: 10 8; }
+.audio-category-list .list-cell:filled:selected { -fx-background-color: -jw-hover; }
+.sound-event-row .menu-button { -fx-background-color: transparent; }
+
+/* A looked-up radius invalidates styles when the theme changes, including idle controls. */
+.button,.button:focused,.button:focus-visible,.button:hover,.toggle-button,.toggle-button:focus-visible,.combo-box,.text-field,.menu-button,.color-picker,.settings-navigation,.sound-event-row,.check-box > .box,.list-cell,.tab,.context-menu,.menu-item,.tooltip,.dialog-pane,.slider .thumb,.slider .track { -fx-background-radius: 6px; -fx-border-radius: 6px; }
+
+/* Refinement III: a theme-relative file surface and virtualized rows. */
+.file-surface { -fx-background-color: -jw-side; -fx-background-insets: 0; -fx-background-radius: 6px; -fx-padding: 8; }
+.file-split, .file-tile-scroll, .file-tile-scroll > .viewport, .file-list, .file-list .virtual-flow, .file-list .clipped-container, .file-list .sheet { -fx-background-color: transparent; -fx-background-insets: 0; }
+.file-list-header { -fx-padding: 0 10 0 10; -fx-background-color: transparent; }
+.file-column-title, .file-column-title:hover, .file-column-title:focused { -fx-alignment: center-left; -fx-padding: 0 2; -fx-background-color: transparent; -fx-text-fill: -jw-muted; -fx-min-height: 34; }
+.file-list .list-cell { -fx-padding: 8 10; -fx-background-insets: 2 0; -fx-background-radius: 6px; -fx-cell-size: -1; -fx-min-height: 40; }
+.file-list .list-cell:empty { -fx-background-color: transparent; }
+.file-list .list-cell:filled:even { -fx-background-color: derive(-jw-bg, 3%); }
+.file-list .list-cell:filled:odd { -fx-background-color: transparent; }
+.file-list .list-cell:filled:hover { -fx-background-color: -jw-hover; }
+.file-list .list-cell:filled:selected { -fx-background-color: -jw-pressed; }
+.file-tile { -fx-background-color: derive(-jw-bg, 8%); -fx-alignment: center; -fx-padding: 8; }
+.file-tile:hover { -fx-background-color: -jw-hover; }
+.file-tile:selected { -fx-background-color: -jw-pressed; }
+.file-tool, .file-tool:hover, .file-tool:focused { -fx-padding: 6 8; -fx-background-color: transparent; -fx-border-insets: 0; }
+.file-tool:hover { -fx-background-color: -jw-hover; }
+.file-view-modes { -fx-background-color: -jw-side; -fx-background-radius: 6px; -fx-padding: 3; -fx-spacing: 3; }
+.file-view-modes .toggle-button { -fx-background-color: transparent; -fx-padding: 6; }
+.file-view-modes .toggle-button:selected { -fx-background-color: -jw-hover; }
+.photo-underlay .file-surface { -fx-background-color: -jw-side; }
+.photo-underlay .file-list .list-cell:filled:even { -fx-background-color: derive(-jw-bg, 3%); }
+.photo-underlay .file-list .list-cell:filled:selected { -fx-background-color: -jw-pressed; }
+.heading { -fx-font-size: 28px; }
+.section-title { -fx-font-size: 20px; }
+.nav, .nav:hover, .nav:selected, .nav:focused { -fx-min-height: 2.45em; -fx-pref-height: 2.45em; }
+.color-picker, .color-picker:focused, .color-picker:focus-visible { -fx-padding: 0 8; -fx-min-height: 40; -fx-pref-height: 40; -fx-background-insets: 0; }
+.color-picker > .label { -fx-padding: 0 4; -fx-alignment: center-left; }
+.color-picker .color-picker-label { -fx-padding: 0; -fx-alignment: center-left; }
+.context-menu, .jw-context { -fx-background-insets: 0; -fx-border-width: 0; -fx-effect: null; -fx-padding: 4; }
+.context-menu > .scroll-pane, .context-menu > .scroll-pane > .viewport, .context-menu .menu-item { -fx-background-insets: 0; }
+.editor-root .tab-pane .tab-header-area .tab-header-background { -fx-background-radius: 0; -fx-border-radius: 0; }
+.editor-root .tab-pane .tab-header-area { -fx-padding: 5 6 5 6; }
+.theme-inspector { -fx-background-color: -jw-side; -fx-background-insets: 0; -fx-padding: 0; }
+.theme-inspector .scroll-pane, .theme-inspector .scroll-pane > .viewport { -fx-background-color: -jw-side; }
+.root { -jw-photo-surface: -jw-surface; }
+.photo-underlay .button, .photo-underlay .combo-box, .photo-underlay .text-field, .photo-underlay .menu-button { -fx-background-color: -jw-photo-surface; }
+.photo-underlay .button:hover, .photo-underlay .menu-button:hover { -fx-background-color: -jw-hover; }
+
+.file-list-header .file-column-title { -fx-padding: 0; }
+.file-list-header { -fx-padding: 0 0 0 10; }
+.file-list .list-cell:filled { -fx-background-insets: 2 0; }
+.file-list .list-cell:filled:selected, .file-list .list-cell:filled:selected:focused { -fx-background-color: -jw-pressed; }
+.file-list .list-cell:filled:even { -fx-background-color: derive(-jw-bg, 3%); }
+.file-list .list-cell:filled:selected:even { -fx-background-color: -jw-pressed; }
+
+/* Refinement V: independent density and navigation typography. */
+.nav,.nav:hover,.nav:selected,.nav:focused {-fx-font-size:16px;}
+.heading {-fx-font-size:26px;}
+.section-title {-fx-font-size:19px;}
+.density-compact .list-cell,.density-compact .table-row-cell {-fx-cell-size:-1;-fx-padding:4 8;}
+.density-spacious .list-cell,.density-spacious .table-row-cell {-fx-cell-size:-1;-fx-padding:10 12;}
+.density-compact .academic-event,.density-compact .file-tile {-fx-padding:5;}
+.density-spacious .academic-event,.density-spacious .file-tile {-fx-padding:14;}
+.density-compact .page {-fx-spacing:8;}
+.density-spacious .page {-fx-spacing:16;}
+.academic-toast {-fx-background-color:-jw-surface;-fx-background-radius:8;-fx-padding:10 12;}
+.academic-notices {-fx-background-color:-jw-bg;-fx-background-radius:8;-fx-padding:10;}
+.tree-view,.tree-cell {-fx-background-color:-jw-bg;-fx-text-fill:-jw-text;-fx-border-width:0;}
+.tree-cell:filled:selected,.tree-cell:filled:hover,.note-drop-target {-fx-background-color:-jw-surface;}
+.tree-cell .tree-disclosure-node .arrow {-fx-background-color:-jw-muted;}
+.note-drop-target {-fx-border-color:-jw-accent;}
+
+/* Native RichTextArea uses Text shapes, not Labeled text-fill. */
+#note-text Text {-fx-fill:-jw-text;}
+#note-text .caret {-fx-stroke:-jw-text;}
+.note-format-tool {-fx-padding:5 8;}
+
+/* Refinement VI: shared geometry, content-aware rows and opaque popups. */
+.density-compact .button, .density-compact .toggle-button, .density-compact .menu-button {-fx-padding:4 9;-fx-min-height:32px;-fx-pref-height:-1;}
+.density-spacious .button, .density-spacious .toggle-button, .density-spacious .menu-button {-fx-padding:10 12;-fx-min-height:42px;-fx-pref-height:-1;}
+.combo-box-popup .list-cell, .density-compact .combo-box-popup .list-cell, .density-spacious .combo-box-popup .list-cell {-fx-cell-size:-1;-fx-min-height:34px;-fx-pref-height:-1;-fx-padding:7 11;}
+.note-tree {-fx-indent:12px;-fx-padding:0;}
+.note-tree .tree-cell {-fx-indent:12px;-fx-padding:5 3;}
+.button:disabled,.toggle-button:disabled,.menu-button:disabled {-fx-opacity:0.72;-fx-text-fill:-jw-muted;}
+.primary:disabled {-fx-background-color:-jw-surface;-fx-text-fill:-jw-muted;}
+.academic-notices {-fx-background-color:-jw-opaque;}
+.academic-notices .scroll-pane,.academic-notices .scroll-pane > .viewport {-fx-background-color:transparent;}
+
+.item-tile {-fx-background-color:-jw-surface;-fx-padding:10;-fx-background-radius:6;}
+.item-tile:hover {-fx-background-color:-jw-hover;}
+.item-tile:selected {-fx-background-color:-jw-pressed;}
+.note-format-tool {-fx-padding:5;}
+.item-tiles {-fx-background-color:transparent;}
+
+.note-format-tool:selected {-fx-background-color:-jw-pressed;}
+
+/* Orbita: native-control surface and density refinements. */
+.brand {-fx-padding:0 8 16 8;-fx-font-size:19px;}
+#file-navigation {-fx-background-color:-jw-bg;-fx-background-insets:0;-fx-background-radius:0;}
+.text-area {-fx-padding:0;-fx-background-insets:0;-fx-highlight-fill:-jw-accent;-fx-highlight-text-fill:-jw-bg;}
+.text-area > .scroll-pane,.text-area > .scroll-pane > .viewport,.text-area .content {-fx-background-color:transparent;-fx-background-radius:0;-fx-background-insets:0;-fx-padding:0;}
+.text-area .content {-fx-padding:10;}
+.read-only-document {-fx-background-color:transparent;}
+.dialog-pane .read-only-document .content {-fx-background-color:transparent;}
+.date-picker-popup > .calendar-grid,.date-picker-popup .day-name-cell,.date-picker-popup .week-number-cell {-fx-background-color:-jw-side;-fx-text-fill:-jw-text;-fx-background-insets:0;}
+.date-picker-popup .day-cell {-fx-background-insets:0;-fx-border-width:0;-fx-background-radius:4;}
+.date-picker-popup .previous-month,.date-picker-popup .next-month {-fx-text-fill:-jw-muted;}
+.date-picker-popup .spinner .button .left-arrow,.date-picker-popup .spinner .button .right-arrow {-fx-background-color:-jw-text;}
+.jw-date-picker > .arrow-button {-fx-padding:5 10 5 10;-fx-background-insets:0 0 0 4;}
+.academic-task-table .table-cell {-fx-alignment:center-left;-fx-padding:0 10;}
+.note-tree .tree-cell:filled:selected,.note-tree .tree-cell:filled:hover {-fx-background-radius:6;}
+.combo-box-popup .list-view {-fx-background-color:-jw-opaque;-fx-background-insets:0;-fx-padding:4;-fx-background-radius:6;}
+.combo-box-popup .list-cell {-fx-background-radius:4;}
+
+.orbita-view-modes .view-mode-indicator {-fx-background-color:-jw-pressed;-fx-background-radius:6px;}
+.orbita-view-modes .toggle-button,.orbita-view-modes .toggle-button:selected,.orbita-view-modes .toggle-button:hover {-fx-background-color:transparent;}
+.review-star {-fx-background-color:transparent;-fx-font-size:28px;-fx-text-fill:-jw-muted;-fx-padding:2 8;}
+.review-star:selected {-fx-text-fill:-jw-accent;}
+.submission-drop {-fx-background-color:-jw-surface;-fx-background-radius:6px;-fx-padding:8;}
+.notes-middle {-fx-padding:0 4 0 4;}
+/* Provider authentication is deliberately independent of the selected theme. */
+.button.provider-login, .button.provider-login:focused {-fx-background-color:white;-fx-text-fill:#202124;}
+.button.provider-login:hover {-fx-background-color:#eeeeee;-fx-text-fill:#202124;}
+.button.provider-login:pressed {-fx-background-color:#dddddd;-fx-text-fill:#202124;}
+.toggle-button.review-chip:selected {-fx-background-color:-jw-accent;-fx-text-fill:-jw-bg;}
+.review-star:selected {-fx-text-fill:-jw-accent;}
+
+/* Standard density must have an explicit CSS value after switching density. */
+.files-page {-fx-spacing:8;}
+.density-compact .files-page {-fx-spacing:6;}
+.density-spacious .files-page {-fx-spacing:12;}
+.academic-task-table .table-row-cell:filled {-fx-cell-size:44; -fx-background-insets:1 0;}
+.academic-task-table .table-cell {-fx-padding:5 12;}
+.density-compact .academic-task-table .table-row-cell:filled {-fx-cell-size:36;}
+.density-spacious .academic-task-table .table-row-cell:filled {-fx-cell-size:50;}
+.academic-task-table .column-header .label {-fx-padding:5 12;}
+.academic-task-table .table-row-cell:filled:selected {-fx-background-color:-jw-pressed;}
+.academic-task-table .table-row-cell:filled:hover {-fx-background-color:-jw-hover;}
+.academic-task-table .table-cell.grade-cell {-fx-alignment:center; -fx-font-weight:bold;}
+.empty-state {-fx-padding:12;-fx-alignment:center;}
+.account-panel {-fx-spacing:12;}
+
+.morph-dropdown-surface .list-view, .morph-dropdown-surface .list-cell, .morph-menu-scroll, .morph-menu-scroll > .viewport, .morph-menu-items {-fx-background-color:transparent;-fx-background-insets:0;}
+.morph-dropdown-surface .list-cell:filled:hover,.morph-dropdown-surface .list-cell:filled:selected,.morph-menu-entry:hover,.morph-menu-entry:focused {-fx-background-color:-jw-hover;}
+.morph-menu-entry {-fx-background-color:transparent;-fx-padding:7 9;-fx-alignment:center-left;-fx-min-height:30;}
+.morph-caption {-fx-padding:0;-fx-alignment:center-left;}
+.sidebar:compact .profile-menu .morph-arrow {-fx-padding:0;-fx-min-width:0;-fx-pref-width:0;-fx-max-width:0;-fx-opacity:0;}
+.breadcrumb-segment {-fx-background-color:transparent;}
+.breadcrumb-segment:hover {-fx-background-color:-jw-surface;-fx-background-radius:6;}
+.breadcrumb-segment .breadcrumb,.breadcrumb-segment .breadcrumb-arrow {-fx-background-color:transparent;-fx-background-insets:0;}
+.breadcrumb-segment .breadcrumb-arrow {-fx-padding:0 3;}
+
+.morph-dropdown-surface .virtual-flow,.morph-dropdown-surface .clipped-container,.morph-dropdown-surface .sheet {-fx-background-color:transparent;}
+
+.account-card {-fx-background-color:-jw-side;-fx-background-radius:6;-fx-padding:14;}
+
+/* Search feedback is limited to matching settings, not decorative framing. */
+.label:settings-match {-fx-text-fill:-jw-accent;-fx-underline:true;}
+.button:settings-match,.toggle-button:settings-match,.combo-box:settings-match,.check-box:settings-match,.text-field:settings-match {-fx-border-color:-jw-accent;-fx-border-width:1;}
+
+/* Note formatting: mixed selection is distinct from a fully applied attribute. */
+.note-format-tool:mixed {
+    -fx-background-color: -jw-hover;
+    -fx-border-color: transparent transparent -jw-accent transparent;
+    -fx-border-width: 0 0 2 0;
+}
+
+/* Keep hover and actual selection visibly distinct on both dropdown routes. */
+.combo-box-popup .list-cell:filled:selected,
+.morph-dropdown-surface .list-cell:filled:selected {
+    -fx-background-color: -jw-pressed;
+    -fx-border-color: transparent transparent transparent -jw-accent;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-insets: 2 0 2 0;
+}
+.density-spacious .note-format-tool { -fx-padding: 7 9; -fx-min-height: 38px; }
+.density-compact .note-format-tool { -fx-padding: 4 6; -fx-min-height: 30px; }
+
+/* UI refinement: single-line geometry in logical em; bound toolbar controls use UiDensity.
+   Multi-line content is allowed to grow instead of being clipped by a hard maximum. */
+.density-compact .button,.density-compact .toggle-button,.density-compact .menu-button,
+.density-compact .combo-box,.density-compact .text-field,.density-compact .color-picker,
+.density-compact .date-picker,.density-compact .spinner {
+    -fx-min-height:2.29em;-fx-pref-height:2.29em;
+}
+.density-spacious .button,.density-spacious .toggle-button,.density-spacious .menu-button,
+.density-spacious .combo-box,.density-spacious .text-field,.density-spacious .color-picker,
+.density-spacious .date-picker,.density-spacious .spinner {
+    -fx-min-height:3.03em;-fx-pref-height:3.03em;
+}
+.density-compact .button,.density-compact .toggle-button,.density-compact .menu-button {-fx-padding:0 9;}
+.density-spacious .button,.density-spacious .toggle-button,.density-spacious .menu-button {-fx-padding:0 12;}
+.density-compact .combo-box:editable > .text-field,.density-spacious .combo-box:editable > .text-field,
+.density-compact .date-picker > .text-field,.density-spacious .date-picker > .text-field,
+.density-compact .spinner > .text-field,.density-spacious .spinner > .text-field {
+    -fx-min-height:0;-fx-pref-height:-1;-fx-padding:0 7;
+}
+/* Use the same height ratio in detached native menus and in-scene dropdowns. */
+.context-menu .menu-item,.combo-box-popup .list-cell {-fx-min-height:2.57em;-fx-pref-height:2.57em;-fx-padding:0 11;}
+.density-compact .context-menu .menu-item,.context-menu.density-compact .menu-item,
+.density-compact .combo-box-popup .list-cell {
+    -fx-min-height:2.29em;-fx-pref-height:2.29em;-fx-padding:0 9;
+}
+.density-spacious .context-menu .menu-item,.context-menu.density-spacious .menu-item,
+.density-spacious .combo-box-popup .list-cell {
+    -fx-min-height:3.03em;-fx-pref-height:3.03em;-fx-padding:0 12;
+}
+.morph-menu-entry,.density-compact .morph-menu-entry,.density-spacious .morph-menu-entry {
+    -fx-pref-height:-1;-fx-max-height:infinity;-fx-padding:5 10;
+}
+.morph-dropdown-surface .list-view {-fx-padding:4;}
+/* No horizontal overflow of identity or navigation below 600px height. */
+.sidebar-navigation-scroll,.sidebar-navigation-scroll > .viewport {-fx-background-color:transparent;-fx-padding:0;}
+.sidebar-navigation-scroll > .scroll-bar:vertical {-fx-pref-width:7;}
+.sidebar .nav,.sidebar .profile-menu {-fx-pref-height:-1;-fx-min-height:2.35em;-fx-padding:6 9;}
+.density-compact .sidebar .nav,.density-compact .sidebar .profile-menu {-fx-min-height:2.1em;-fx-padding:4 8;}
+.density-spacious .sidebar .nav,.density-spacious .sidebar .profile-menu {-fx-min-height:2.68em;-fx-padding:8 10;}
+.sidebar:compact .nav,.sidebar:compact .profile-menu,
+.density-spacious .sidebar:compact .nav,.density-spacious .sidebar:compact .profile-menu,
+.density-compact .sidebar:compact .nav,.density-compact .sidebar:compact .profile-menu {-fx-padding:5 0;}
+.settings-navigation .toggle-button,.density-compact .settings-navigation .toggle-button,.density-spacious .settings-navigation .toggle-button {
+    -fx-pref-height:-1;-fx-max-height:infinity;-fx-padding:7 9;
+}
+.density-compact .settings-navigation .toggle-button {-fx-padding:4 8;}
+.density-spacious .settings-navigation .toggle-button {-fx-padding:9 10;}
+.orbita-disclosure {-fx-padding:0;-fx-background-color:transparent;}
+.disclosure-toggle,.density-compact .disclosure-toggle,.density-spacious .disclosure-toggle {
+    -fx-background-color:transparent;-fx-pref-height:-1;-fx-padding:5 0;-fx-alignment:center-left;
+}
+.disclosure-toggle:hover,.disclosure-toggle:focused {-fx-background-color:-jw-surface;}
+.note-format-tool,.density-compact .note-format-tool,.density-spacious .note-format-tool {
+    -fx-padding:5;-fx-pref-height:-1;
+}
+.note-format-tool:focused {-fx-border-insets:0;}
+.combo-box,.combo-box:focused,.combo-box:focus-visible {
+    -fx-border-width:1;-fx-border-color:transparent;-fx-border-insets:0;-fx-padding:0 7;
+}
+.combo-box:focus-visible {-fx-border-color:-jw-accent;}
+.combo-box.uniform-control,.combo-box.uniform-control:focus-visible {-fx-padding:0 7;}
+/* Keyboard cursor in a dropdown is not a second selection. */
+.morph-dropdown-surface .list-cell:filled:focused {
+    -fx-background-color:-jw-hover;
+}
+
+.morph-dropdown-surface .list-cell:filled:selected:focused {-fx-background-color:-jw-pressed;}
+/* One selected option; keyboard focus is an outline, not another filled selection. */
+.morph-dropdown-surface .list-cell:filled:focused {
+    -fx-background-color:transparent;
+    -fx-border-color:-jw-muted;
+    -fx-border-width:1;
+    -fx-border-radius:4;
+}
+.morph-dropdown-surface .list-cell:filled:focused:hover {-fx-background-color:-jw-hover;}
+.morph-dropdown-surface .list-cell:filled:selected, .morph-dropdown-surface .list-cell:filled:selected:focused {
+    -fx-background-color:-jw-pressed;
+    -fx-border-color:transparent transparent transparent -jw-accent;
+    -fx-border-width:0 0 0 2;
+}
+
+/* Refinement VIII: responsive settings and provider entry. */
+.login-card,.settings-card { -fx-background-color:-jw-side; -fx-background-radius:10; -fx-padding:18; }
+.login-card { -fx-padding:24; }
+.login-card .provider-login .label { -fx-text-fill:#202124; -fx-font-weight:bold; }
+.settings-nav-group { -fx-padding:9 8 2 8; -fx-font-weight:bold; }
+.settings-section { -fx-padding:2 6 12 2; }
+.settings-card .section-title { -fx-wrap-text:true; }
+.settings-subgroup { -fx-padding:0 0 12 0; -fx-border-color:transparent transparent -jw-surface transparent; }
+.settings-search-results { -fx-background-color:-jw-side; -fx-background-radius:8; -fx-padding:8; }
+.settings-result { -fx-alignment:center-left; }
+.density-spacious .settings-card { -fx-padding:20; }
+.density-compact .settings-card { -fx-padding:12; }
+
+/* Explicit selection contrast, including address, search, rename and time inputs. */
+.text-field, .text-field:focused, .text-area, .text-area:focused {
+    -fx-highlight-fill: -jw-accent; -fx-highlight-text-fill: -jw-bg;
+}
+.submission-response, .submission-response .content, .submission-response .scroll-pane, .submission-response .viewport {
+    -fx-background-radius: 6; -fx-border-radius: 6; -fx-background-insets: 0;
+}
+.submission-response .content { -fx-background-color: -jw-surface; -fx-padding:10; }
+.primary-account { -fx-padding:14; -fx-background-color:-jw-surface; -fx-background-radius:8; }
+.morph-menu-scroll, .morph-menu-scroll:focused { -fx-padding:0; -fx-border-width:0; -fx-background-insets:0; }
+.office-tabs > .tab-header-area { -fx-padding:0; }
+.office-tabs > .tab-header-area .tab { -fx-padding:4 10; -fx-background-radius:0 0 5 5; }
+.office-tabs > .tab-header-area .tab:selected { -fx-background-color:-jw-hover; }
+
+#note-title {
+    -fx-font-size: 1.45em;
+    -fx-font-weight: bold;
+    -fx-background-color: transparent;
+    -fx-padding: 5 7;
+}
+#note-title:focused {-fx-background-color: -jw-pressed;}
+#note-properties:selected {-fx-background-color: -jw-pressed;}
+
+.breadcrumb-segment .breadcrumb-arrow { -fx-padding:0; -fx-min-width:24; -fx-pref-width:24; -fx-max-width:24; }
+.storage-selector,.density-spacious .storage-selector,.density-compact .storage-selector {
+    -fx-padding: 3 8; -fx-min-height: 28; -fx-pref-height: 32;
+}
+.note-check { -fx-padding:1; -fx-background-color:transparent; -fx-border-color:-jw-muted; -fx-border-radius:4; }
+.note-check:selected { -fx-border-color:-jw-accent; -fx-background-color:-jw-pressed; }

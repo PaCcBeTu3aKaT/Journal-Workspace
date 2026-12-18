@@ -1,0 +1,24 @@
+param([ValidateSet("run", "package", "build", "test")][string]$Mode = "run")
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$drive = [IO.Path]::GetPathRoot($PSScriptRoot)
+$roots = @((Join-Path $drive '.jdks'), (Join-Path $HOME '.jdks'), $drive) | Select-Object -Unique
+function Find-Sdk($current, $pattern, $marker) {
+    if ($current -and (Test-Path -LiteralPath (Join-Path $current $marker) -PathType Leaf)) { return $current }
+    foreach ($root in $roots) {
+        if (!(Test-Path -LiteralPath $root -PathType Container)) { continue }
+        foreach ($candidate in (Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object Name -Match $pattern | Sort-Object Name -Descending)) {
+            if (Test-Path -LiteralPath (Join-Path $candidate.FullName $marker) -PathType Leaf) { return $candidate.FullName }
+        }
+    }
+    return $null
+}
+$env:JAVA_HOME = Find-Sdk $env:JAVA_HOME '(?i)(jdk|java|temurin|corretto|zulu|openjdk)[^0-9]*27(?:\D|$)' 'bin\javac.exe'
+if (!$env:JAVA_HOME) { throw 'Java 27 not found. Set JAVA_HOME to the JDK 27 directory.' }
+$env:JAVAFX_HOME = Find-Sdk $env:JAVAFX_HOME '^javafx-sdk-27' 'lib\javafx.controls.jar'
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+Write-Host "JAVA_HOME: $env:JAVA_HOME"
+if ($env:JAVAFX_HOME) { Write-Host "JAVAFX_HOME: $env:JAVAFX_HOME" }
+$gradle = Join-Path $PSScriptRoot 'gradlew.bat'
+if ($Mode -eq "package") { & $gradle packageApp } else { & $gradle $Mode }
+exit $LASTEXITCODE
