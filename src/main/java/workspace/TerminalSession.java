@@ -14,6 +14,7 @@ final class TerminalSession implements AutoCloseable {
     private final TerminalBuffer buffer=new TerminalBuffer(COLS,ROWS);
     private final BlockingQueue<String> pending=new ArrayBlockingQueue<>(128);
     private final AtomicLong revision=new AtomicLong();
+    private final java.util.concurrent.atomic.AtomicBoolean submitted=new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean closing,done;private volatile String error="";private volatile TerminalTransport transport;
     private final Thread shutdownHook;
     private final boolean compatibility;
@@ -31,18 +32,52 @@ final class TerminalSession implements AutoCloseable {
     }
     private volatile boolean lineMode;
     boolean lineMode(){return lineMode;}
-    private void run(List<String> cmd,Path cwd){
-        try(TerminalTransport t=compatibility?TerminalTransport.pipes(cmd,cwd):TerminalTransport.open(cmd,cwd,COLS,ROWS)){
+    private record Exit(int code,boolean lineMode,long elapsedNanos){}
+    static boolean retryStartup(boolean windows,boolean standardShell,boolean compatibility,boolean usedLines,
+                                boolean closing,boolean submitted,long elapsedNanos){
+        return windows&&standardShell&&!compatibility&&!usedLines&&!closing&&!submitted
+            &&elapsedNanos<TimeUnit.SECONDS.toNanos(3);
+    }
+    private Exit runAttempt(List<String> cmd,Path cwd,boolean lines)throws Exception{
+        long start=System.nanoTime();
+        try(TerminalTransport t=lines?TerminalTransport.pipes(cmd,cwd):TerminalTransport.open(cmd,cwd,COLS,ROWS)){
             transport=t;lineMode=t.lineMode();if(closing)t.stop();
             if(lineMode)echo("[Построчный ввод команд]\r\n");
-            Thread reader=Thread.ofPlatform().daemon().name("jw-pty-reader").start(()->read(t));
-            Thread writer=Thread.ofPlatform().daemon().name("jw-pty-writer").start(()->write(t));
-            int code;try{code=t.waitFor();}finally{closing=true;writer.interrupt();t.finish();}
+            var ended=new java.util.concurrent.atomic.AtomicBoolean();
+            Thread reader=Thread.ofPlatform().daemon().name("jw-pty-reader").start(()->read(t,ended));
+            Thread writer=Thread.ofPlatform().daemon().name("jw-pty-writer").start(()->write(t,ended));
+            int code;long elapsed;
+            try{code=t.waitFor();elapsed=System.nanoTime()-start;}
+            finally{ended.set(true);writer.interrupt();t.finish();}
             reader.join(3000);if(reader.isAlive())reader.interrupt();
-            synchronized(buffer){buffer.accept("\r\n\u001b[0m[exit "+code+"]\r\n");revision.incrementAndGet();}
-        }catch(LinkageError e){if(!closing)fail(new IOException(e));}catch(Exception e){if(!closing)fail(e);}finally{closing=true;done=true;pending.clear();transport=null;revision.incrementAndGet();try{Runtime.getRuntime().removeShutdownHook(shutdownHook);}catch(IllegalStateException ignored){}}
+            writer.join(500);
+            return new Exit(code,t.lineMode(),elapsed);
+        }finally{transport=null;}
     }
-    private void read(TerminalTransport t){try(var r=new InputStreamReader(t.input(),StandardCharsets.UTF_8)){char[] chars=new char[4096];int n;String tail="";while((n=r.read(chars))!=-1){if(n==0)continue;String text=tail+new String(chars,0,n);tail="";if(Character.isHighSurrogate(text.charAt(text.length()-1))){tail=text.substring(text.length()-1);text=text.substring(0,text.length()-1);}synchronized(buffer){buffer.accept(text);if(buffer.takeBell())NotificationSounds.fire(NotificationSounds.Event.TERMINAL_BELL);revision.incrementAndGet();}}}catch(IOException e){if(!closing)fail(e);}}
+    private void run(List<String> cmd,Path cwd){
+        try{
+            Exit exit=runAttempt(cmd,cwd,compatibility);
+            if(retryStartup(TerminalTransport.windows(),TerminalTransport.windowsShell(cmd),compatibility,
+                    exit.lineMode(),closing,submitted.get(),exit.elapsedNanos())){
+                error="";
+                echo("\r\n[ConPTY завершился при запуске. Повтор в построчном режиме]\r\n");
+                exit=runAttempt(cmd,cwd,true);
+            }
+            echo("\r\n\u001b[0m[exit "+exit.code()+"]\r\n");
+        }catch(LinkageError e){if(!closing)fail(new IOException(e));}catch(Exception e){if(!closing)fail(e);}
+        finally{closing=true;done=true;pending.clear();transport=null;revision.incrementAndGet();try{Runtime.getRuntime().removeShutdownHook(shutdownHook);}catch(IllegalStateException ignored){}}
+    }
+    private void read(TerminalTransport t,java.util.concurrent.atomic.AtomicBoolean ended){
+        try(var r=new InputStreamReader(t.input(),StandardCharsets.UTF_8)){
+            char[] chars=new char[4096];int n;String tail="";boolean previousCR=false;
+            while((n=r.read(chars))!=-1){
+                if(n==0)continue;String text=tail+new String(chars,0,n);tail="";
+                if(Character.isHighSurrogate(text.charAt(text.length()-1))){tail=text.substring(text.length()-1);text=text.substring(0,text.length()-1);}
+                if(t.lineMode()){StringBuilder normalized=new StringBuilder();for(int i=0;i<text.length();i++){char c=text.charAt(i);if(c=='\n'&&!previousCR)normalized.append('\r');normalized.append(c);previousCR=c=='\r';}text=normalized.toString();}
+                synchronized(buffer){buffer.accept(text);if(buffer.takeBell())NotificationSounds.fire(NotificationSounds.Event.TERMINAL_BELL);revision.incrementAndGet();}
+            }
+        }catch(IOException e){if(!closing&&!ended.get())fail(e);}
+    }
     private void echo(String value){
         synchronized(buffer){buffer.accept(value);revision.incrementAndGet();}
     }
@@ -66,9 +101,9 @@ final class TerminalSession implements AutoCloseable {
             }
         }
     }
-    private void write(TerminalTransport t){try{OutputStream out=t.output();if(t.lineMode()){lines(out);return;}while(!closing){String item=pending.poll(200,TimeUnit.MILLISECONDS);if(item!=null){out.write(item.getBytes(StandardCharsets.UTF_8));out.flush();}}}catch(InterruptedException ignored){}catch(IOException e){if(!closing){fail(e);t.stop();}}}
+    private void write(TerminalTransport t,java.util.concurrent.atomic.AtomicBoolean ended){try{OutputStream out=t.output();if(t.lineMode()){lines(out);return;}while(!closing&&!ended.get()){String item=pending.poll(200,TimeUnit.MILLISECONDS);if(item!=null){out.write(item.getBytes(StandardCharsets.UTF_8));out.flush();}}}catch(InterruptedException ignored){}catch(IOException e){if(!closing&&!ended.get()){fail(e);t.stop();}}}
     private void fail(Exception e){error=Objects.toString(e.getMessage(),e.getClass().getSimpleName());revision.incrementAndGet();}
-    boolean send(String text){return !closing&&!done&&text.length()<=16384&&pending.offer(text);}
+    boolean send(String text){if(closing||done||text.length()>16384)return false;submitted.set(true);return pending.offer(text);}
     long revision(){return revision.get();}
     Snapshot snapshot(int scrollBack){synchronized(buffer){List<TerminalBuffer.Cell[]> all=buffer.lines();int screenStart=all.size()-ROWS;int start=Math.max(0,screenStart-scrollBack);List<TerminalBuffer.Cell[]> copy=all.subList(start,start+ROWS).stream().map(TerminalBuffer.Cell[]::clone).toList();return new Snapshot(copy,screenStart,buffer.x(),buffer.y(),buffer.cursor()&&scrollBack==0,done,error,revision.get());}}
     String text(){synchronized(buffer){return buffer.text();}}

@@ -13,7 +13,7 @@ final class NoteExport {
         Path target=requested.toAbsolutePath().normalize();Path parent=target.getParent();if(parent==null)throw new IOException("Выберите каталог экспорта");String file=target.getFileName().toString().toLowerCase(Locale.ROOT);
         Path temp=Files.createTempFile(parent,".orbita-note-",".part");Path resources=null;boolean success=false;
         try{
-            if(file.endsWith(".html")||file.endsWith(".rtf")){try(var out=Files.newOutputStream(temp)){editor.getModel().write(new jfx.incubator.scene.control.richtext.StyleResolver(){
+            if(file.endsWith(".html")||file.endsWith(".rtf")){try(var out=Files.newOutputStream(temp)){editor.writeSource(new jfx.incubator.scene.control.richtext.StyleResolver(){
                     public jfx.incubator.scene.control.richtext.model.StyleAttributeMap resolveStyles(jfx.incubator.scene.control.richtext.model.StyleAttributeMap attrs){return attrs;}
                     public javafx.scene.image.WritableImage snapshot(javafx.scene.Node node){
                         // Export detached source content, not a skin snapshot of a hidden control.

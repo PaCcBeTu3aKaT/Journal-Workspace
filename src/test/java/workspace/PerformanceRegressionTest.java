@@ -8,6 +8,18 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PerformanceRegressionTest {
+    @org.junit.jupiter.api.Test void documentSamplesSeparatePreparationAndPlacement(){
+        var mode=PerformancePolicy.Mode.ECONOMY;
+        PerformanceMetrics.document(mode,".pdf",1_000_000_000L,1_250_000_000L,1_500_000_000L);
+        PerformanceMetrics.document(mode,".pdf",2_000_000_000L,2_100_000_000L,2_200_000_000L);
+        PerformanceMetrics.textLayer(mode,3_000_000_000L,3_125_000_000L);
+        String report=PerformanceMetrics.summary(mode);
+        org.junit.jupiter.api.Assertions.assertTrue(report.contains("Последнее открытие PDF: 0.200 с"),report);
+        org.junit.jupiter.api.Assertions.assertTrue(report.contains("Подготовка документа: 0.100 с"),report);
+        org.junit.jupiter.api.Assertions.assertTrue(report.contains("Размещение в окне: 0.100 с"),report);
+        org.junit.jupiter.api.Assertions.assertTrue(report.contains("Текстовый слой PDF (последний отдельный замер): 0.125 с"),report);
+    }
+
     @TempDir Path root;
     @Test void incrementalDirectoryIndex() throws Exception {
         var index=new DirectoryIndex(); var order=FxWorkspace.fileComparator("Имя",false);

@@ -151,6 +151,19 @@ public final class UiAccountCompletionSmoke extends Application {
                 check(again.getText().equals("☐ пример"),"uncheck restored item");
                 return null;
             });
+            Path pdf=Files.createTempFile("orbita-preview-metrics-",".pdf");
+            try(var in=UiAccountCompletionSmoke.class.getResourceAsStream("/workspace/examples/example.pdf")){Files.copy(in,pdf,StandardCopyOption.REPLACE_EXISTING);}
+            try{
+                fx(()->{var m=FxWorkspace.class.getDeclaredMethod("previewPath",Path.class,String.class,boolean.class);m.setAccessible(true);m.invoke(app,pdf,"",true);return null;});
+                await(()->{
+                    var d=(Dialog<?>)field(app,"quickDialog");
+                    return d!=null&&d.isShowing()&&d.getDialogPane().getContent() instanceof PagedPreviewView
+                        &&PerformanceMetrics.summary(PerformancePolicy.mode()).contains("Размещение в окне:");
+                });
+                fx(()->{var d=(Dialog<?>)field(app,"quickDialog");d.close();return null;});
+                check(!PerformanceMetrics.summary(PerformancePolicy.mode()).contains("Последнее открытие PDF: нет замера"),"PDF real preview timing");
+                System.out.println("PASS real PDF preview publishes preparation and placement timings");
+            }finally{Files.deleteIfExists(pdf);}
             fx(()->{app.stop();stage.close();return null;});Platform.exit();
         }catch(Throwable failure){failure.printStackTrace();System.exit(1);}});
     }

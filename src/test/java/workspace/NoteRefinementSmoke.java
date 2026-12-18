@@ -38,6 +38,35 @@ public final class NoteRefinementSmoke extends Application {
                 return null;
             });
             System.out.println("PASS rich roundtrip, mixed, independent styles and undo/redo");
+            Stage checkStage=fx(()->{
+                NoteEditor checklist=new NoteEditor("☐ первый\n☑ второй\nтретий","",()->{});
+                checklist.select(TextPos.ZERO,checklist.getDocumentEnd());checklist.prefix("☐ ");
+                require(checklist.getText().equals("☐ первый\n☑ второй\n☐ третий"),"mixed checklist preserves completed item");
+                checklist.select(TextPos.ofLeading(0,2),checklist.getParagraphEnd(0));checklist.toggle(StyleAttributeMap.BOLD);
+                require(checklist.markdown().startsWith("- [ ] **первый**\n- [x] второй"),"markdown marker independent from split styles: "+checklist.markdown());
+                var restored=new NoteEditor(checklist.getText(),checklist.rich(),()->{});
+                var win=new Stage();win.setTitle("Checklist");var scene=new javafx.scene.Scene(restored,620,340);
+                scene.getStylesheets().add(NoteRefinementSmoke.class.getResource("jw.css").toExternalForm());restored.setStyle(Theme.GRAPHITE.css());win.setScene(scene);win.show();restored.applyCss();restored.layout();return win;
+            });Thread.sleep(250);
+            fx(()->{
+                NoteEditor ed=(NoteEditor)checkStage.getScene().getRoot();
+                var markers=ed.lookupAll("*").stream().filter(n->n instanceof javafx.scene.text.Text t&&NoteEditor.MARKER_FONT.equals(t.getFont().getFamily())).map(n->(javafx.scene.text.Text)n).sorted(Comparator.comparingDouble(t->t.localToScreen(t.getBoundsInLocal()).getMinY())).toList();
+                require(markers.size()==3,"each checklist row has exactly one real inline marker, got "+markers.size());
+                require(ed.getLeftDecorator()==null,"no duplicate gutter checkbox");
+                var bounds=markers.getFirst().localToScreen(markers.getFirst().getBoundsInLocal());var robot=new javafx.scene.robot.Robot();robot.mouseMove(bounds.getCenterX(),bounds.getCenterY());robot.mouseClick(javafx.scene.input.MouseButton.PRIMARY);return null;
+            });Thread.sleep(250);
+            fx(()->{
+                NoteEditor ed=(NoteEditor)checkStage.getScene().getRoot();
+                require(ed.getText().startsWith("☑ первый"),"physical click on inline marker: "+ed.getText());
+                ed.select(TextPos.ofLeading(0,2));
+                javafx.event.Event.fireEvent(ed,new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED,"","",javafx.scene.input.KeyCode.ENTER,false,true,false,false));
+                require(ed.getText().startsWith("☐ первый"),"keyboard toggle");
+                ed.undo();require(ed.getText().startsWith("☑ первый"),"marker undo");
+                var again=new NoteEditor(ed.getText(),ed.rich(),()->{});require(again.getText().startsWith("☑ первый"),"marker persisted");
+                checkStage.close();return null;
+            });
+            System.out.println("PASS one inline Lucide checkbox, real click, keyboard toggle, undo, mixed list, Markdown and reopening");
+
             var good=new AcademicStore.Note("notes-fixture-good","Healthy","123456789","","","file-text",false,Instant.now().toString());
             var bad=new AcademicStore.Note("notes-fixture-bad","Damaged fixture","Preserved plain text","","","file-text",false,Instant.now().toString()).formatted("Damaged fixture","Preserved plain text","","","file-text",false,"!!!invalid-base64!!!");
             data.put(good);data.put(bad);

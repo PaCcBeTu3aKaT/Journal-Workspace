@@ -28,54 +28,120 @@ final class CloudExplorer extends VBox implements AutoCloseable {
     private Thread task;
     private FileProvider.Entry clipboard;
     private boolean cut;
+    private final VirtualFileTiles<FileProvider.Entry> tiles=new VirtualFileTiles<>();
+    private final ScrollPane tileScroll=new ScrollPane(tiles);
+    private final StackPane tileLayer=new StackPane(tileScroll);
+    private int anchor=-1;
+    private boolean tileMode;
+    private ViewModeSwitch modes;
+    private java.util.function.DoubleSupplier scale=()->1;
+    private Supplier<Theme> appearance=()->null;
+    private BooleanSupplier colored=()->false,motion=()->true;
+    private javafx.scene.Node fileIcon(FileProvider.Entry e,int size){
+        Theme t=appearance.get();return t==null?Icons.icon(FileGlyphs.role(e.name(),e.folder()),size):FileGlyphs.icon(e.name(),e.folder(),size,t,colored.getAsBoolean());
+    }
+    private static String metadata(FileProvider.Entry e){return e.folder()?"Папка":e.size()<0?"—":FxWorkspace.formatSize(e.size());}
+    void appearance(Supplier<Theme> theme,BooleanSupplier colored,BooleanSupplier motion,java.util.function.DoubleSupplier scale){this.appearance=theme;this.colored=colored;this.motion=motion;this.scale=scale;refreshAppearance();}
+    void refreshAppearance(){entries.refresh();refreshTiles();}
+    void initialMode(boolean tiles){if(tiles!=tileMode){if(tiles)modes.grid.fire();else modes.list.fire();}}
+    private void refreshTiles(){
+        if(!tileMode)return;
+        double size=Math.round(166*scale.getAsDouble());tiles.setPrefTileWidth(size);tiles.setPrefTileHeight(size);
+        tiles.setItems(List.copyOf(entries.getItems()),this::tile);
+    }
+    private void select(int i,boolean shortcut,boolean shift){
+        var model=entries.getSelectionModel();if(i<0||i>=entries.getItems().size())return;
+        if(shift&&anchor>=0){if(!shortcut)model.clearSelection();model.selectRange(Math.min(i,anchor),Math.max(i,anchor)+1);}
+        else if(shortcut){if(model.isSelected(i))model.clearSelection(i);else model.select(i);anchor=i;}
+        else{model.clearAndSelect(i);anchor=i;}
+    }
+    private void updateTileSelection(){
+        var model=entries.getSelectionModel();
+        tiles.visibleNodes().forEach((i,n)->n.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("selected"),model.isSelected(i)));
+    }
+    private javafx.scene.Node tile(FileProvider.Entry entry){
+        double width=tiles.getPrefTileWidth();int iconSize=(int)Math.round(32*scale.getAsDouble());
+        Label caption=new Label(entry.name());caption.getStyleClass().add("file-name");caption.setAlignment(javafx.geometry.Pos.TOP_CENTER);caption.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);caption.setWrapText(true);caption.setMaxWidth(width-24);caption.setPrefHeight(34);caption.setMinHeight(34);caption.setTextOverrun(OverrunStyle.ELLIPSIS);
+        Label detail=new Label(metadata(entry));detail.getStyleClass().add("muted");detail.setStyle("-fx-font-size: 0.85em;");
+        VBox graphic=new VBox(4,fileIcon(entry,iconSize),caption,detail);graphic.setAlignment(javafx.geometry.Pos.CENTER);graphic.setMouseTransparent(true);
+        StackPane tile=new StackPane(graphic);tile.getStyleClass().add("file-tile");tile.setFocusTraversable(true);tile.setUserData(entry);tile.setAccessibleText(entry.name());tile.setAlignment(javafx.geometry.Pos.CENTER);
+        Tooltip.install(tile,new Tooltip(entry.name()));int i=entries.getItems().indexOf(entry);
+        tile.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("selected"),entries.getSelectionModel().isSelected(i));
+        tile.setOnMouseClicked(e->{if(e.getButton()==javafx.scene.input.MouseButton.PRIMARY){select(i,e.isShortcutDown(),e.isShiftDown());if(e.getClickCount()==2)open();e.consume();}});
+        tile.setOnContextMenuRequested(e->{if(!entries.getSelectionModel().isSelected(i))select(i,false,false);actionsMenu().show(tile,e.getScreenX(),e.getScreenY());e.consume();});
+        tile.setOnKeyPressed(e->{switch(e.getCode()){case ENTER->{select(i,false,false);open();e.consume();}case SPACE->{select(i,e.isShortcutDown(),e.isShiftDown());e.consume();}default->{}}});
+        return tile;
+    }
+    private Button iconButton(String role,String caption,Runnable action){Button b=new Button("",Icons.icon(role,18));b.setTooltip(new Tooltip(caption));b.setAccessibleText(caption);b.setOnAction(e->action.run());return b;}
+
     @FunctionalInterface private interface Request<T>{T run()throws Exception;}
     CloudExplorer(FileProvider provider,Window owner,BooleanSupplier active,Consumer<Throwable> errors){
         this(provider,owner,active,errors,List::of);
     }
     CloudExplorer(FileProvider provider,Window owner,BooleanSupplier active,Consumer<Throwable> errors,Supplier<List<FileProvider>> otherDrives){
         super(9);this.otherDrives=otherDrives;this.provider=provider;this.owner=owner;this.active=active;this.errors=errors;parent=provider.rootId();
-        setPadding(new javafx.geometry.Insets(0));entries.getStyleClass().add("file-list");search.setPromptText("Поиск среди загруженных объектов");search.textProperty().addListener((o,a,b)->render());
-        entries.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);entries.setCellFactory(v->new ListCell<>(){protected void updateItem(FileProvider.Entry e,boolean empty){super.updateItem(e,empty);setText(empty||e==null?null:e.name());setGraphic(empty||e==null?null:Icons.icon(e.folder()?"folder":"file-text"));}});
-        entries.setPlaceholder(new Label("Нет объектов"));entries.setOnMouseClicked(e->{if(e.getClickCount()==2)open();});
-        VBox.setVgrow(entries,Priority.ALWAYS);up.setOnAction(e->{if(trash){trash=false;parent=provider.rootId();parents.clear();names.clear();load(false);}else if(!parents.isEmpty()){parent=parents.pop();names.pop();load(false);}});refresh.setOnAction(e->load(false));more.setOnAction(e->load(true));
-        Button bin=button("Корзина",()->{trash=true;load(false);});Button create=button("Создать папку",()->{if(trash||!listingReady)return;name("Новая папка","Новая папка").ifPresent(n->mutate(()->provider.mkdir(parent,n)));});
-        Button upload=button("Выгрузить",this::upload),download=button("Скачать",this::download);
-        up.setGraphic(Icons.icon("arrow-left",16));refresh.setGraphic(Icons.icon("refresh-cw",16));bin.setGraphic(Icons.icon("trash-2",16));
-        upload.setGraphic(Icons.icon("upload",16));download.setGraphic(Icons.icon("download",16));create.setGraphic(Icons.icon("folder-plus",16));
-        var sort=new ToggleButton("По убыванию");sort.setOnAction(e->{descending=sort.isSelected();render();});
-        var tools=new FlowPane(6,6,up,refresh,bin,address);
-        var actions=new FlowPane(6,6,create,upload,download,sort,search);
-        var layer=OrbitaFiles.selectionLayer(entries);VBox.setVgrow(layer,Priority.ALWAYS);
-        getChildren().addAll(tools,actions,layer,new HBox(8,status,more));
-        entries.setOnContextMenuRequested(e->actionsMenu().show(entries,e.getScreenX(),e.getScreenY()));
-        entries.setOnKeyPressed(e->{
-            if(e.getCode()==javafx.scene.input.KeyCode.ENTER){open();e.consume();}
+        setPadding(new javafx.geometry.Insets(0));setMinSize(0,0);entries.getStyleClass().add("file-list");entries.setId("cloud-files");
+        search.setPromptText("Поиск в папке");search.setMinWidth(80);search.textProperty().addListener((o,old,value)->render());
+        entries.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        entries.setCellFactory(v->new ListCell<>(){
+            @Override protected void updateItem(FileProvider.Entry e,boolean empty){
+                super.updateItem(e,empty);setText(null);
+                if(empty||e==null){setGraphic(null);setTooltip(null);return;}
+                Label name=new Label(e.name());name.setMaxWidth(Double.MAX_VALUE);HBox.setHgrow(name,Priority.ALWAYS);
+                Label detail=new Label(metadata(e));detail.getStyleClass().add("muted");detail.setMinWidth(90);
+                HBox row=new HBox(10,fileIcon(e,20),name,detail);row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+                setGraphic(row);setTooltip(new Tooltip(e.name()));
+            }
         });
-        var tiles=new ItemTiles<FileProvider.Entry>(entries.getItems(),entries.getSelectionModel(),164,106,entry->{
-            Label caption=new Label(entry.name(),Icons.icon(entry.folder()?"folder":"file",28));
-            caption.setContentDisplay(ContentDisplay.TOP);
-            caption.setAlignment(javafx.geometry.Pos.CENTER);
-            caption.setWrapText(true);caption.setMaxSize(Double.MAX_VALUE,96);
-            caption.setTooltip(new Tooltip(entry.name()));return caption;
-        },entry->actionsMenu(),entry->open(),null);
-        tiles.active(false);VBox.setVgrow(tiles,Priority.ALWAYS);getChildren().add(3,tiles);
-        ToggleButton grid=new ToggleButton("Плитки",Icons.icon("layout-grid",16));
-        grid.setId("cloud-tiles");
-        grid.setOnAction(e->{boolean show=grid.isSelected();layer.setVisible(!show);layer.setManaged(!show);tiles.active(show);});
-        actions.getChildren().add(grid);
+        entries.setPlaceholder(new Label("Нет объектов"));
+        entries.setOnMouseClicked(e->{if(e.getClickCount()==2&&e.getButton()==javafx.scene.input.MouseButton.PRIMARY)open();});
+        up.setText("");up.setTooltip(new Tooltip("Вверх"));up.setAccessibleText("Вверх");up.setGraphic(Icons.icon("arrow-up",18));
+        up.setOnAction(e->{if(trash){trash=false;parent=provider.rootId();parents.clear();names.clear();load(false);}else if(!parents.isEmpty()){parent=parents.pop();names.pop();load(false);}});
+        refresh.setText("");refresh.setGraphic(Icons.icon("refresh-cw",18));refresh.setTooltip(new Tooltip("Обновить"));refresh.setAccessibleText("Обновить");refresh.setOnAction(e->load(false));
+        more.setOnAction(e->load(true));
+        Button bin=iconButton("trash-2","Корзина",()->{if(!trash){trash=true;load(false);}});
+        MenuButton create=new MenuButton("Создать",Icons.icon("plus",18));
+        create.getItems().add(UiComponents.menu("Создать папку",()->{if(trash||!listingReady)return;name("Новая папка","Новая папка").ifPresent(n->mutate(()->provider.mkdir(parent,n)));}));
+        Button upload=iconButton("upload","Выгрузить",this::upload),download=iconButton("download","Скачать",this::download);
+        MenuButton sort=new MenuButton("",Icons.icon("arrow-down-up",18));sort.setTooltip(new Tooltip("Сортировка"));
+        RadioMenuItem asc=new RadioMenuItem("По имени (А–Я)"),desc=new RadioMenuItem("По имени (Я–А)");ToggleGroup order=new ToggleGroup();asc.setToggleGroup(order);desc.setToggleGroup(order);asc.setSelected(true);
+        asc.setOnAction(e->{descending=false;render();});desc.setOnAction(e->{descending=true;render();});sort.getItems().setAll(asc,desc);
+        address.getStyleClass().add("muted");address.setMaxWidth(Double.MAX_VALUE);HBox.setHgrow(address,Priority.ALWAYS);
+        HBox navigation=new HBox(6,up,refresh,address,search);navigation.setAlignment(javafx.geometry.Pos.CENTER_LEFT);navigation.getStyleClass().add("file-navigation");
+        HBox.setHgrow(search,Priority.SOMETIMES);
+        var layer=OrbitaFiles.selectionLayer(entries);layer.setMinHeight(0);
+        entries.setOnContextMenuRequested(e->{ContextMenu menu=actionsMenu();menu.show(entries,e.getScreenX(),e.getScreenY());e.consume();});
+        entries.setOnKeyPressed(e->{if(e.getCode()==javafx.scene.input.KeyCode.ENTER){open();e.consume();}});
+        tiles.setPrefTileWidth(166);tiles.setPrefTileHeight(166);tiles.setHgap(8);tiles.setVgap(8);tiles.setPadding(new javafx.geometry.Insets(4));tiles.setAlignment(javafx.geometry.Pos.TOP_LEFT);
+        tileScroll.setFitToWidth(true);tileScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);tileScroll.getStyleClass().add("file-tile-scroll");tiles.attach(tileScroll);
+        tileLayer.setMinHeight(0);tileLayer.setVisible(false);tileLayer.setManaged(false);
+        RangeSelection.install(tileLayer,tileScroll,entries.getSelectionModel(),tiles::visibleNodes);
+        entries.getItems().addListener((javafx.collections.ListChangeListener<FileProvider.Entry>)c->{anchor=-1;refreshTiles();});
+        entries.getSelectionModel().getSelectedIndices().addListener((javafx.collections.ListChangeListener<Integer>)c->updateTileSelection());
+        StackPane surface=new StackPane(layer,tileLayer);surface.getStyleClass().add("file-surface");surface.setMinHeight(0);VBox.setVgrow(surface,Priority.ALWAYS);
+        modes=new ViewModeSwitch(false,()->motion.getAsBoolean(),show->{
+            tileMode=show;layer.setVisible(!show);layer.setManaged(!show);tileLayer.setVisible(show);tileLayer.setManaged(show);
+            if(show){refreshTiles();int selected=entries.getSelectionModel().getSelectedIndex();if(selected>=0)tiles.reveal(selected);}else tiles.clear();
+        });
+        modes.grid.setId("cloud-tiles");modes.list.setId("cloud-list-mode");
+        Region spacer=new Region();HBox.setHgrow(spacer,Priority.ALWAYS);
+        HBox actions=new HBox(6,create,upload,download,spacer,sort,modes,bin);actions.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        status.getStyleClass().add("muted");status.setMaxWidth(Double.MAX_VALUE);HBox.setHgrow(status,Priority.ALWAYS);
+        more.managedProperty().bind(more.visibleProperty());more.visibleProperty().bind(more.disabledProperty().not());
+        getChildren().addAll(navigation,actions,surface,new HBox(8,status,more));
         load(false);
     }
     boolean inProgress(){return task!=null;}
     void focusSearch(){search.requestFocus();search.selectAll();}
     private ContextMenu actionsMenu(){ContextMenu menu=new AnimatedContextMenu();if(trash)menu.getItems().add(item("Восстановить",()->selectedOperation(provider::restore)));else menu.getItems().addAll(item("Открыть",this::open),item("Скачать",this::download),item("Переименовать",this::rename),item("Копировать",()->copy(false)),item("Копировать на другой диск…",this::copyOtherDrive),item("Вырезать",()->copy(true)),item("Вставить",this::paste),item("В корзину",()->{if(confirm("Переместить выбранные файлы в облачную корзину?"))selectedOperation(provider::trash);}));return menu;}
     private Button button(String text,Runnable run){Button b=new Button(text);b.setOnAction(e->run.run());return b;}
-    private MenuItem item(String text,Runnable run){MenuItem m=new MenuItem(text);m.setOnAction(e->run.run());return m;}
+    private MenuItem item(String text,Runnable run){return UiComponents.menu(text,run);}
     private boolean usable(){return !closed&&active.getAsBoolean();}
     private boolean available(){return usable()&&task==null;}
     private <T> void request(Request<T> operation,Consumer<T> success){if(!available())return;status.setText("Выполняется…");setDisable(true);task=Thread.ofVirtual().start(()->{try{T result=operation.run();Platform.runLater(()->{task=null;setDisable(false);if(usable())success.accept(result);});}catch(Exception ex){Platform.runLater(()->{task=null;setDisable(false);if(usable()){status.setText("Операция не завершена");errors.accept(ex);}});}});}
     private void load(boolean append){
         if(!available())return;
-        if(!append){listingReady=false;loaded.clear();seenCursors.clear();next="";render();more.setDisable(true);}
+        if(!append){listingReady=false;tileScroll.setVvalue(0);loaded.clear();seenCursors.clear();next="";render();more.setDisable(true);}
         up.setDisable(!trash&&parents.isEmpty());
         address.setText(provider.label()+" / "+(trash?"Корзина":String.join(" / ",names.reversed())));
         String id=parent,cursor=append?next:"";boolean inTrash=trash;
@@ -98,7 +164,14 @@ final class CloudExplorer extends VBox implements AutoCloseable {
         if(!next.isBlank()&&(next.equals(cursor)||previousCursors.contains(next)||previousCursors.size()>=999))throw new IOException("Некорректная пагинация облачного диска");
     }
     private boolean descending;
-    private void render(){String q=search.getText().strip().toLowerCase(Locale.ROOT);entries.getItems().setAll(loaded.stream().filter(e->e.name().toLowerCase(Locale.ROOT).contains(q)).sorted(Comparator.comparing(FileProvider.Entry::folder).reversed().thenComparing(FileProvider.Entry::name,descending?String.CASE_INSENSITIVE_ORDER.reversed():String.CASE_INSENSITIVE_ORDER)).toList());}
+    private void render(){
+        String q=search.getText().strip().toLowerCase(Locale.ROOT);
+        var visible=loaded.stream().filter(e->e.name().toLowerCase(Locale.ROOT).contains(q)).sorted(Comparator.comparing(FileProvider.Entry::folder).reversed().thenComparing(FileProvider.Entry::name,descending?String.CASE_INSENSITIVE_ORDER.reversed():String.CASE_INSENSITIVE_ORDER)).toList();
+        if(entries.getItems().equals(visible))return;
+        Set<String> selected=new HashSet<>();for(var item:entries.getSelectionModel().getSelectedItems())selected.add(item.id());
+        entries.getItems().setAll(visible);entries.getSelectionModel().clearSelection();
+        for(int i=0;i<visible.size();i++)if(selected.contains(visible.get(i).id()))entries.getSelectionModel().select(i);
+    }
     private void open(){var e=entries.getSelectionModel().getSelectedItem();if(!available()||trash||e==null)return;if(e.protectedEntry()){status.setText("Системная папка защищена");return;}if(e.folder()){parents.push(parent);names.push(e.name());parent=e.id();load(false);}else preview(e);}
     private Optional<String> name(String header,String value){TextInputDialog d=new TextInputDialog(value);if(theme!=null)theme.accept(d);else d.initOwner(owner);d.setTitle(provider.label());d.setHeaderText(header);return d.showAndWait().map(String::strip).filter(s->!s.isBlank());}
     private boolean confirm(String text){Alert d=new Alert(Alert.AlertType.CONFIRMATION,text,ButtonType.OK,ButtonType.CANCEL);if(theme!=null)theme.accept(d);else d.initOwner(owner);return d.showAndWait().orElse(ButtonType.CANCEL)==ButtonType.OK;}

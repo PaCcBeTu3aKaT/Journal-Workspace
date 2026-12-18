@@ -30,12 +30,15 @@ public class StageFiveCloudSmoke extends Application {
     private static final class Provider implements FileProvider {
         final Entry folder=new Entry("child","Папка",true,0,"","",false);
         final Entry file=new Entry("file","Работа.txt",false,4,"","",false);
-        volatile boolean failChild=true, failMove=true;
+        volatile boolean failChild=true, failMove=true,many;
         final AtomicInteger moves=new AtomicInteger();
         public String rootId(){return "root";}
         public String label(){return "Тестовый диск";}
         public Page list(String parent,String cursor,boolean trash)throws IOException {
             if(parent.equals("child")&&failChild)throw new IOException("Тестовая ошибка сети");
+            if(many&&parent.equals("root")){
+                return new Page(java.util.stream.IntStream.range(0,400).mapToObj(i->new Entry("item-"+i,String.format("Файл %03d.txt",i),false,i,"","",false)).toList(),"");
+            }
             return new Page(parent.equals("root")?List.of(folder,file):List.of(),"");
         }
         public Entry mkdir(String p,String n)throws IOException{throw new IOException("Unexpected");}
@@ -50,14 +53,16 @@ public class StageFiveCloudSmoke extends Application {
     @Override public void start(Stage stage) {
         var p=new Provider();var errors=new AtomicInteger();
         var explorer=new CloudExplorer(p,stage,()->true,e->errors.incrementAndGet());
-        stage.setScene(new Scene(explorer,740,520));stage.show();
+        explorer.setStyle(Theme.GRAPHITE.css());explorer.getStylesheets().addAll(getClass().getResource("jw.css").toExternalForm(),Theme.GRAPHITE.radiusStylesheet());stage.setScene(new Scene(explorer,740,520));stage.show();
         Thread.ofPlatform().start(()->{try{
             waitFor(()->Boolean.TRUE.equals(field(explorer,"listingReady")));
             fx(()->{
                 var grid=(javafx.scene.control.ToggleButton)explorer.lookup("#cloud-tiles");
                 grid.fire();
                 require(explorer.lookupAll(".file-tile").size()==2,"cloud tile count");
-                grid.fire();
+                ((javafx.scene.control.ToggleButton)explorer.lookup("#cloud-list-mode")).fire();
+                require(explorer.lookupAll(".file-surface").size()==1,"shared file surface");
+                require(explorer.lookupAll(".file-tile").isEmpty(),"list removes tile nodes");
                 System.out.println("PASS cloud grid and list switch");
                 return null;
             });
@@ -78,6 +83,20 @@ public class StageFiveCloudSmoke extends Application {
             fx(()->{require(field(explorer,"clipboard")==p.file,"cut lost on failure");p.failMove=false;invoke(explorer,"paste",new Class<?>[0]);return null;});
             waitFor(()->p.moves.get()==2&&field(explorer,"clipboard")==null&&Boolean.TRUE.equals(field(explorer,"listingReady")));
             System.out.println("PASS cloud explorer failed navigation, safe breadcrumb, preserved cut, successful retry (local fixture)");
+            fx(()->{p.many=true;((Button)field(explorer,"up")).fire();return null;});
+            waitFor(()->Boolean.TRUE.equals(field(explorer,"listingReady"))&&((ListView<?>)field(explorer,"entries")).getItems().size()==400);
+            fx(()->{
+                ((ToggleButton)explorer.lookup("#cloud-tiles")).fire();explorer.applyCss();explorer.layout();
+                var tiles=(VirtualFileTiles<?>)field(explorer,"tiles");
+                require(tiles.liveCount()>0&&tiles.liveCount()<100,"cloud grid must be virtualized, live "+tiles.liveCount());
+                tiles.reveal(399);explorer.layout();return null;
+            });Thread.sleep(150);
+            fx(()->{
+                var tiles=(VirtualFileTiles<?>)field(explorer,"tiles");require(tiles.visibleNodes().containsKey(399),"last remote file is available by continuous scroll");
+                require(tiles.liveCount()<100,"virtualization after scrolling");return null;
+            });
+            System.out.println("PASS 400 cloud items, continuous virtual tiles and last item reachable");
+
             fx(()->{explorer.close();stage.close();Platform.exit();return null;});
         }catch(Throwable ex){ex.printStackTrace();System.exit(1);}});
     }

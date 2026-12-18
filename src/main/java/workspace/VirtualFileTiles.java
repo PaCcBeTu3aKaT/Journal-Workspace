@@ -96,6 +96,7 @@ final class VirtualFileTiles<T> extends TilePane {
     void pin(int index) { pinned = index; refresh(); }
     void unpin() { pinned = -1; requestLayout(); }
     int liveCount() { return live.size(); }
+    Map<Integer,Node> visibleNodes(){return Map.copyOf(live);}
     @Override protected void layoutChildren() { refresh(); }
     private void refresh() {
         if (refreshing || factory == null) return;
