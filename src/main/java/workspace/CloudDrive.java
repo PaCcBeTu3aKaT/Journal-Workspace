@@ -150,8 +150,9 @@ final class CloudDrive implements FileProvider {
         Request req=google()?auth(GOOGLE+"files/"+q(e.id())+"?alt=media").build():new Request.Builder().url(transferUrl(get(YANDEX+"/resources/download?path="+q(e.id())).path("href").asText())).build();
         try(Response r=CloudOAuth.response(req)){byte[] bytes=r.body().byteStream().readNBytes(65537);if(bytes.length>65536)throw new IOException("Недоступны данные облачной авторизации");return bytes;}
     }
-    synchronized void writeAcademySecret(String system,byte[] bytes)throws IOException{
-        if(bytes.length>65536)throw new IOException("Слишком большой файл авторизации");privateObject(system);var prior=find(system,CloudAcademyCredentials.NAME);if(prior.isPresent()){if(prior.get().folder())throw new IOException("Имя файла авторизации занято");privateObject(prior.get().id());}
+    void writeAcademySecret(String system,byte[] bytes)throws IOException{writeAcademySecret(system,bytes,true);}
+    synchronized void writeAcademySecret(String system,byte[] bytes,boolean replace)throws IOException{
+        if(bytes.length>65536)throw new IOException("Слишком большой файл авторизации");privateObject(system);var prior=find(system,CloudAcademyCredentials.NAME);if(!replace&&prior.isPresent())throw new java.nio.file.FileAlreadyExistsException(CloudAcademyCredentials.NAME);if(prior.isPresent()){if(prior.get().folder())throw new IOException("Имя файла авторизации занято");privateObject(prior.get().id());}
         RequestBody body=RequestBody.create(bytes,BIN);
         if(google()){
             if(prior.isPresent())CloudOAuth.json(auth("https://www.googleapis.com/upload/drive/v3/files/"+q(prior.get().id())+"?uploadType=media").patch(body).build());

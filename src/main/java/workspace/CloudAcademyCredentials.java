@@ -20,9 +20,10 @@ final class CloudAcademyCredentials {
         void write(byte[] value)throws IOException;
         void delete()throws IOException;
     }
-    static Storage cloud(CloudDrive drive,String system){return new Storage(){
+    static Storage cloud(CloudDrive drive,String system){return cloud(drive,system,true);}
+    static Storage cloud(CloudDrive drive,String system,boolean replace){return new Storage(){
         public byte[] read()throws IOException{return drive.readAcademySecret(system);}
-        public void write(byte[] value)throws IOException{drive.writeAcademySecret(system,value);}
+        public void write(byte[] value)throws IOException{drive.writeAcademySecret(system,value,replace);}
         public void delete()throws IOException{drive.deleteAcademySecret(system);}
     };}
     static void validate(Saved saved,OrbitaProfile profile,Path root)throws IOException{
@@ -79,6 +80,16 @@ final class CloudAcademyCredentials {
         }finally{Arrays.fill(key,(byte)0);Arrays.fill(plain,(byte)0);}
     }
     /** A key for a personal Windows session. Never send it alongside the ciphertext. */
+    static boolean hasDeviceKey(Path root){
+        return Files.isRegularFile(deviceKey(root),LinkOption.NOFOLLOW_LINKS);
+    }
+    enum Enrollment { ENABLED, EXISTS, UNAVAILABLE }
+    static Enrollment enrollIfAbsent(Storage remote,OrbitaProfile profile,Path root,String username,String password){
+        try{
+            if(remote.read()!=null)return Enrollment.EXISTS;
+            return saveForDevice(remote,profile,root,username,password)?Enrollment.ENABLED:Enrollment.UNAVAILABLE;
+        }catch(FileAlreadyExistsException e){return Enrollment.EXISTS;}catch(Exception ignored){return Enrollment.UNAVAILABLE;}
+    }
     static boolean saveForDevice(Storage remote,OrbitaProfile profile,Path root,String username,String password)throws Exception{
         if(!GitHubSessionStore.supported())throw new IOException("Хранилище ключей Windows недоступно");
         var saved=new Saved(profile.id(),profile.primaryProvider(),profile.primaryId(),username,password);

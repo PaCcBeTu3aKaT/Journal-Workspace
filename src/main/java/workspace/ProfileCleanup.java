@@ -2,6 +2,14 @@ package workspace;
 import java.io.*;import java.nio.file.*;import java.nio.file.attribute.*;import java.util.*;
 /** Deletion plan is a snapshot of exact files, not a recursive delete of an arbitrary path. */
 final class ProfileCleanup {
+ static void removeGuest(Path base,Path root)throws java.io.IOException{
+    Path temporary=base.resolve("Temporary");
+    if(!root.isAbsolute()||!root.normalize().equals(root)||!temporary.equals(root.getParent())||
+       !root.getFileName().toString().matches("session-([0-9]+|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})")||
+       Files.isSymbolicLink(temporary)||Files.isSymbolicLink(root)||Files.isSymbolicLink(root.resolve(".journal"))||
+       !Files.isDirectory(root.resolve(".journal")))throw new java.io.IOException("Недопустимый путь временного профиля");
+    PreviewProcess.removeTree(root);
+ }
  enum Category { WORKS("Мои работы"),MATERIALS("Материалы преподавателя"),OTHER("Другие файлы и проекты"),PERSONAL("Заметки, планы и черновики"),HISTORY("Кэш заданий, история и уведомления"),SETTINGS("Персональные настройки и шаблоны");final String folder;Category(String s){folder=s;}}
  record Entry(Path relative,Category category,long size,FileTime modified,Object key){}
  record Plan(Path root,List<Entry> entries,List<Path> folders){Plan{entries=List.copyOf(entries);folders=List.copyOf(folders);}long bytes(Set<Category> selected){return entries.stream().filter(e->selected.contains(e.category())).mapToLong(Entry::size).sum();}long count(Set<Category> selected){return entries.stream().filter(e->selected.contains(e.category())).count();}}

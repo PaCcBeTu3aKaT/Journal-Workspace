@@ -53,12 +53,22 @@ public final class UiAccountCompletionSmoke extends Application {
                 LoginView view=new LoginView(true,false,false,creds::set,c->{},visitor::set,()->cancelled.set(true));
                 Pane root=(Pane)stage.getScene().getRoot();StackPane overlay=new StackPane(view);overlay.setManaged(false);overlay.setViewOrder(-8000);overlay.setStyle("-fx-background-color:-jw-side;");overlay.resizeRelocate(0,0,root.getWidth(),root.getHeight());root.getChildren().add(overlay);pulse(stage);shot(stage,"09-login-choices");
                 ((RadioButton)view.lookup("#login-public")).fire();((Button)view.lookup("#login-local")).fire();check(Boolean.TRUE.equals(visitor.get()),"guest local flag lost");
+                view.offerAutomaticLogin("Google Диск");
+                check(view.lookup("#login-automatic")==null,"guest offered automatic enrollment");
                 ((Button)view.lookup("#login-academy")).fire();check(((CheckBox)view.lookup("#login-remember")).isDisabled(),"public remember enabled");
                 ((TextField)view.lookup("#login-username")).setText("fixture-user");((PasswordField)view.lookup("#login-password")).setText("fixture-password");
                 ((ToggleButton)view.lookup("#login-reveal-password")).fire();check(view.lookup("#login-password-visible").isVisible(),"reveal failed");
-                ((Button)view.lookup("#login-submit")).fire();check(creds.get()!=null&&creds.get().shared()&&!creds.get().remember(),"credential routing");check(((TextField)view.lookup("#login-password-visible")).getText().isEmpty(),"visible secret not cleared");
+                ((Button)view.lookup("#login-submit")).fire();check(creds.get()!=null&&creds.get().shared()&&!creds.get().remember()&&!creds.get().automatic(),"credential routing");check(((TextField)view.lookup("#login-password-visible")).getText().isEmpty(),"visible secret not cleared");
                 view.pending("Тест авторизации",true);((Button)view.lookup("#login-cancel")).fire();check(cancelled.get(),"cancel callback");view.fail("Тест: неверный пароль");check(((Label)view.lookup("#login-status")).getText().contains("неверный"),"inline error missing");check(((TextField)view.lookup("#login-username")).getText().equals("fixture-user"),"username lost on failure");shot(stage,"10-login-inline-error");
-                root.getChildren().remove(overlay);return null;});
+                root.getChildren().remove(overlay);
+                var personal=new LoginView(false,false,true,creds::set,c->{},visitor::set,()->{});
+                personal.offerAutomaticLogin("Google Диск");
+                CheckBox auto=(CheckBox)personal.lookup("#login-automatic");
+                check(auto!=null&&!auto.isSelected(),"automatic login requires explicit consent");
+                CheckBox remember=(CheckBox)personal.lookup("#login-remember");
+                remember.setSelected(true);auto.fire();check(auto.isSelected(),"cannot enable automatic login");
+                remember.setSelected(false);check(auto.isDisabled()&&!auto.isSelected(),"automatic login consent not reset");
+                return null;});
             System.out.println("PASS login provider choices, guest, password reveal/clear, cancellation, inline errors");
             fx(()->{NoteEditor ed=new NoteEditor("A [orbita:note/first] B [orbita:note/second]","",()->{});check("first".equals(ed.linkedNoteAt(jfx.incubator.scene.control.richtext.TextPos.ofLeading(0,5))),"first link");check("second".equals(ed.linkedNoteAt(jfx.incubator.scene.control.richtext.TextPos.ofLeading(0,31))),"second link");check(ed.linkedNoteAt(jfx.incubator.scene.control.richtext.TextPos.ZERO)==null,"unrelated text resolves link");return null;});
             Path base=Files.createTempDirectory("orbita-account-fixture-");try{Path profile=CloudProfiles.defaultRoot(base,CloudOAuth.Provider.GOOGLE,"first");new WorkspaceStore(profile);OrbitaProfile.open(profile).bind(CloudOAuth.Provider.GOOGLE,"first","Первый").bind(CloudOAuth.Provider.YANDEX,"second","Второй").save(profile);CloudProfiles.link(base,profile,CloudOAuth.Provider.YANDEX,"second");check(CloudProfiles.resolve(base,CloudOAuth.Provider.YANDEX,"second").equals(profile),"secondary mapping");CloudProfiles.unlink(base,profile,CloudOAuth.Provider.YANDEX,"second");check(!CloudProfiles.resolve(base,CloudOAuth.Provider.YANDEX,"second").equals(profile)&&OrbitaProfile.open(profile).accounts().size()==1,"unlink");check(Files.isDirectory(profile),"profile was removed");}finally{PreviewProcess.removeTree(base);}

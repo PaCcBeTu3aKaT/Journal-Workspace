@@ -7,7 +7,10 @@ import java.util.function.Consumer;
 
 /** Provider selection and credential entry are separate, with persistent inline status. */
 final class LoginView extends VBox {
-    record Credentials(String username,String password,boolean shared,boolean remember){}
+    record Credentials(String username,String password,boolean shared,boolean remember,boolean automatic){
+        @Override public String toString(){return "Academy login [redacted]";}
+    }
+    private final CheckBox automatic=new CheckBox();
     record CloudChoice(CloudOAuth.Provider provider,boolean shared,boolean restore){}
     private final VBox choices=new VBox(9),academyForm=new VBox(9);
     private final RadioButton personal=new RadioButton("Личный компьютер"),shared=new RadioButton("Общий компьютер");
@@ -18,6 +21,17 @@ final class LoginView extends VBox {
     private final Button submit=button("Войти в Академию ТОП","login-submit"),back=button("Другой способ входа","login-back"),cancel=button("Отменить авторизацию","login-cancel");
     private final VBox interactive=new VBox(12);
     private boolean pending;
+    void offerAutomaticLogin(String disk){
+        if(shared.isSelected()||disk==null||disk.isBlank()||academyForm.getChildren().contains(automatic))return;
+        automatic.setId("login-automatic");
+        automatic.setText("Входить в Академию после повторного входа в Орбиту на этом ПК");
+        automatic.setWrapText(true);
+        automatic.disableProperty().bind(remember.selectedProperty().not().or(shared.selectedProperty()));
+        automatic.disabledProperty().addListener((o,old,disabled)->{if(disabled)automatic.setSelected(false);});
+        Label explanation=label("Зашифрованные данные журнала сохранятся на "+disk+". Ключ останется на этом ПК после выхода.","muted");
+        explanation.setWrapText(true);
+        academyForm.getChildren().add(academyForm.getChildren().indexOf(submit),new VBox(4,automatic,explanation));
+    }
     LoginView(boolean welcome,boolean currentShared,boolean locked,Consumer<Credentials> academy,Consumer<CloudChoice> cloud,Consumer<Boolean> local,Runnable cancellation){
         super(16);setId("login-view");setMaxWidth(470);setMaxHeight(Region.USE_PREF_SIZE);setFillWidth(true);setAlignment(Pos.CENTER_LEFT);setPadding(new Insets(24));getStyleClass().add("login-card");
         var image=new javafx.scene.image.ImageView(new javafx.scene.image.Image(getClass().getResource("brand/sovietwave-128.png").toExternalForm(),60,60,true,true));
@@ -53,7 +67,7 @@ final class LoginView extends VBox {
         if(welcome)academyForm.getChildren().add(back);
         academyChoice.setOnAction(e->{clearStatus();showAcademy(true);user.requestFocus();});
         back.setOnAction(e->{secret.clear();clearStatus();showAcademy(false);});
-        submit.setOnAction(e->{if(pending||user.getText().isBlank()||secret.getText().isEmpty())return;String value=secret.getText();secret.clear();reveal.setSelected(false);reveal.getOnAction().handle(e);academy.accept(new Credentials(user.getText().strip(),value,shared.isSelected(),remember.isSelected()));});
+        submit.setOnAction(e->{if(pending||user.getText().isBlank()||secret.getText().isEmpty())return;String value=secret.getText();secret.clear();reveal.setSelected(false);reveal.getOnAction().handle(e);academy.accept(new Credentials(user.getText().strip(),value,shared.isSelected(),remember.isSelected(),automatic.isSelected()&&!automatic.isDisabled()&&!shared.isSelected()&&remember.isSelected()));});
         user.setOnAction(e->secret.requestFocus());secret.setOnAction(e->submit.fire());visibleSecret.setOnAction(e->submit.fire());
         google.setOnAction(e->chooseCloud(CloudOAuth.Provider.GOOGLE,cloud));yandex.setOnAction(e->chooseCloud(CloudOAuth.Provider.YANDEX,cloud));
         localChoice.setOnAction(e->{clearStatus();local.accept(shared.isSelected());});

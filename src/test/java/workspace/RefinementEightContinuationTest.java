@@ -37,6 +37,33 @@ class RefinementEightContinuationTest {
             String branchName=next.entry().name().replace(next.id(),UUID.randomUUID().toString());remote.files.put(branchName,remote.files.get(next.entry().name()));assertThrows(IOException.class,()->ProfileRevisions.head(remote));assertEquals(2,ProfileRevisions.heads(ProfileRevisions.revisions(remote)).size());
         }finally{prefs.removeNode();}
     }
+    @Test void automaticLoginDoesNotReplaceExistingOrUnreadableCloudData()throws Exception{
+        Path root=temp.resolve("root");new WorkspaceStore(root);
+        var profile=OrbitaProfile.open(root).bind(CloudOAuth.Provider.GOOGLE,"id","Student");
+        class Remote implements CloudAcademyCredentials.Storage{
+            boolean broken;
+            public byte[] read()throws IOException{if(broken)throw new IOException();return new byte[]{1};}
+            public void write(byte[] bytes){fail("existing data overwritten");}
+            public void delete(){fail("existing data removed");}
+        }
+        var remote=new Remote();
+        assertEquals(CloudAcademyCredentials.Enrollment.EXISTS,CloudAcademyCredentials.enrollIfAbsent(remote,profile,root,"student","test"));
+        remote.broken=true;
+        assertEquals(CloudAcademyCredentials.Enrollment.UNAVAILABLE,CloudAcademyCredentials.enrollIfAbsent(remote,profile,root,"student","test"));
+        assertFalse(CloudAcademyCredentials.hasDeviceKey(root));
+        assertFalse(new LoginView.Credentials("student","test-password",false,true,true).toString().contains("test-password"));
+    }
+    @Test void guestRemovalRejectsPersistentProfilesAndDoesNotFollowLinks()throws Exception{
+        Path base=temp.toAbsolutePath(),permanent=base.resolve("abcdef123456");
+        new WorkspaceStore(permanent);
+        Path marker=Files.writeString(permanent.resolve("keep.txt"),"keep");
+        assertThrows(IOException.class,()->ProfileCleanup.removeGuest(base,permanent));
+        Path guest=Files.createTempDirectory(Files.createDirectory(base.resolve("Temporary")),"session-");
+        new WorkspaceStore(guest);
+        try{Files.createSymbolicLink(guest.resolve("alias"),permanent);}catch(UnsupportedOperationException|IOException ignored){}
+        ProfileCleanup.removeGuest(base,guest);
+        assertFalse(Files.exists(guest));assertTrue(Files.exists(marker));
+    }
     @Test void cloudCredentialConsentPayloadRejectsWrongIdentity()throws Exception{
         Path root=temp.resolve("root");new WorkspaceStore(root);var p=OrbitaProfile.open(root).bind(CloudOAuth.Provider.GOOGLE,"owner-id","Student");Files.writeString(root.resolve(".journal/academy-account"),Disk.key("student"));
         class Remote implements CloudAcademyCredentials.Storage {byte[] value;public byte[] read(){return value==null?null:value.clone();}public void write(byte[] bytes){value=bytes.clone();}public void delete(){value=null;}}
