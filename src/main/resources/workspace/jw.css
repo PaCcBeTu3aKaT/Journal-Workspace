@@ -34,8 +34,7 @@
 .progress-bar > .bar { -fx-background-color: -jw-accent; -fx-background-insets: 0; }
 .dialog-pane { -fx-background-color: -jw-bg; }
 .dialog-pane .header-panel { -fx-background-color: -jw-side; }
-.file-tile { -fx-background-color: transparent; -fx-alignment: center; -fx-text-alignment: center; }
-.file-tile:selected, .file-tile:hover { -fx-background-color: -jw-surface; }
+.file-tile { -fx-text-alignment: center; }
 .file-tile .jw-icon { -fx-stroke-width: 1.5; }
 
 .check-box > .box { -fx-background-color: -jw-surface; -fx-background-radius: 3; }
@@ -105,8 +104,6 @@
 .combo-box.toolbar-control { -fx-min-height: 2.6em; -fx-pref-height: 2.6em; }
 .status { -fx-background-color: -jw-surface; -fx-background-radius: 8; -fx-padding: 9 10; }
 .selection-bar { -fx-background-color: -jw-side; }
-.file-tile:hover { -fx-background-color: -jw-hover; }
-.file-tile:selected { -fx-background-color: -jw-pressed; }
 .window-header { -fx-background-color: -jw-side; -fx-min-height: 34; }
 .file-split { -fx-background-color: -jw-bg; -fx-padding: 0; }
 .file-split > .split-pane-divider { -fx-background-color: -jw-side; -fx-padding: 0 3; }
@@ -167,7 +164,6 @@
 .office-tabs .tab-content-area { -fx-background-color: -jw-bg; }
 .office-sheet .table-row-cell { -fx-cell-size: 2.8em; }
 .office-sheet .table-cell { -fx-padding: 5 8; -fx-border-color: transparent -jw-surface -jw-surface transparent; -fx-border-width: 0 1 1 0; }
-.office-sheet .table-cell:selected { -fx-background-color: -jw-pressed; -fx-text-fill: -jw-text; }
 .office-sheet .column-header { -fx-background-color: -jw-side; }
 
 /* Shared flat arrow and popup skins. Keep native controls and keyboard navigation. */
@@ -320,15 +316,12 @@
 .sidebar:compact .profile-menu > .arrow-button { -fx-padding: 0; -fx-min-width: 0; -fx-pref-width: 0; -fx-max-width: 0; -fx-opacity: 0; }
 .sidebar:compact .profile-menu > .label { -fx-padding: 0; -fx-alignment: center; }
 .sidebar:compact .profile-menu { -fx-padding: 0; -fx-alignment: center; }
-.zebra-list .list-cell:filled:odd { -fx-background-color: -jw-side; }
-.zebra-list .list-cell:filled:hover, .zebra-list .list-cell:filled:selected { -fx-background-color: -jw-hover; }
 .zebra-list .list-cell { -fx-cell-size: -1; -fx-padding: 10 12; }
 .settings-navigation { -fx-background-color: -jw-side; -fx-padding: 8; }
 .settings-navigation .toggle-button { -fx-alignment: center-left; -fx-background-color: transparent; }
 .settings-navigation .toggle-button:selected, .settings-navigation .toggle-button:hover { -fx-background-color: -jw-surface; }
 .office-sheet .table-row-cell, .office-sheet .table-row-cell:filled:odd, .office-sheet .table-cell { -fx-background-color: white; -fx-text-fill: #202020; -fx-background-radius: 0; }
 .office-sheet .table-cell { -fx-padding: 0 4; -fx-border-color: transparent #dedee3 #dedee3 transparent; -fx-border-width: 0 1 1 0; }
-.office-sheet .table-cell:selected { -fx-background-color: #e0e6f0; -fx-text-fill: #202020; }
 .combo-box-popup, .combo-box-popup .list-view, .combo-box-popup .virtual-flow,
 .combo-box-popup .clipped-container, .combo-box-popup .sheet, .combo-box-popup .list-cell,
 .context-menu, .date-picker-popup { -fx-background-color: -jw-opaque; }
@@ -375,7 +368,6 @@
 .file-column-title, .file-column-title:hover, .file-column-title:focused { -fx-alignment: center-left; -fx-padding: 0 2; -fx-background-color: transparent; -fx-text-fill: -jw-muted; -fx-min-height: 34; }
 .file-list .list-cell { -fx-padding: 8 10; -fx-background-insets: 2 0; -fx-background-radius: 6px; -fx-cell-size: -1; -fx-min-height: 40; }
 .file-list .list-cell:empty { -fx-background-color: transparent; }
-.file-list .list-cell:filled:even { -fx-background-color: derive(-jw-bg, 3%); }
 .file-list .list-cell:filled:odd { -fx-background-color: transparent; }
 .file-list .list-cell:filled:hover { -fx-background-color: -jw-hover; }
 .file-list .list-cell:filled:selected { -fx-background-color: -jw-pressed; }
@@ -475,7 +467,6 @@
 .orbita-view-modes .view-mode-indicator {-fx-background-color:-jw-pressed;-fx-background-radius:6px;}
 .orbita-view-modes .toggle-button,.orbita-view-modes .toggle-button:selected,.orbita-view-modes .toggle-button:hover {-fx-background-color:transparent;}
 .review-star {-fx-background-color:transparent;-fx-font-size:28px;-fx-text-fill:-jw-muted;-fx-padding:2 8;}
-.review-star:selected {-fx-text-fill:-jw-accent;}
 .submission-drop {-fx-background-color:-jw-surface;-fx-background-radius:6px;-fx-padding:8;}
 .notes-middle {-fx-padding:0 4 0 4;}
 /* Provider authentication is deliberately independent of the selected theme. */
@@ -597,12 +588,6 @@
 }
 .combo-box:focus-visible {-fx-border-color:-jw-accent;}
 .combo-box.uniform-control,.combo-box.uniform-control:focus-visible {-fx-padding:0 7;}
-/* Keyboard cursor in a dropdown is not a second selection. */
-.morph-dropdown-surface .list-cell:filled:focused {
-    -fx-background-color:-jw-hover;
-}
-
-.morph-dropdown-surface .list-cell:filled:selected:focused {-fx-background-color:-jw-pressed;}
 /* One selected option; keyboard focus is an outline, not another filled selection. */
 .morph-dropdown-surface .list-cell:filled:focused {
     -fx-background-color:transparent;
@@ -657,5 +642,3 @@
 .storage-selector,.density-spacious .storage-selector,.density-compact .storage-selector {
     -fx-padding: 3 8; -fx-min-height: 28; -fx-pref-height: 32;
 }
-.note-check { -fx-padding:1; -fx-background-color:transparent; -fx-border-color:-jw-muted; -fx-border-radius:4; }
-.note-check:selected { -fx-border-color:-jw-accent; -fx-background-color:-jw-pressed; }
