@@ -63,8 +63,6 @@ final class LoginView extends VBox {
         getChildren().addAll(brand,interactive,status,cancel);showAcademy(!welcome);
     }
     private void chooseCloud(CloudOAuth.Provider p,Consumer<CloudChoice> callback){
-        if(!CloudOAuth.Config.load(p,CloudOAuth.Purpose.IDENTITY).configured()){fail("В этой сборке не настроен клиент "+p.identity+". Можно войти через Академию или использовать локальный режим.");return;}
-        if(restore.isSelected()&&!CloudOAuth.Config.load(p,CloudOAuth.Purpose.DRIVE).configured()){fail("Доступ к диску не настроен. Снимите отметку восстановления или выберите другой способ.");return;}
         callback.accept(new CloudChoice(p,shared.isSelected(),restore.isSelected()));
     }
     private void showAcademy(boolean shown){choices.setManaged(!shown);choices.setVisible(!shown);academyForm.setManaged(shown);academyForm.setVisible(shown);}

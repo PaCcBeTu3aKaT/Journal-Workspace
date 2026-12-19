@@ -29,12 +29,14 @@ final class CloudOAuth {
    }
    if(id.isBlank()){id=packaged.getProperty(prefix+"CLIENT_ID","");secret=packaged.getProperty(prefix+"CLIENT_SECRET","");}
    if(id.isBlank()){id=packaged.getProperty(base+"CLIENT_ID","");secret=packaged.getProperty(base+"CLIENT_SECRET","");}
-   return new Config(provider,purpose,id.strip(),secret.strip(),provider==Provider.GOOGLE?0:53682);
+   return DesktopRegistration.fallback(new Config(provider,purpose,id.strip(),secret.strip(),provider==Provider.GOOGLE?0:53682));
   }
   private static Properties packagedClients(){Properties result=new Properties();try(InputStream input=CloudOAuth.class.getResourceAsStream("/workspace/oauth-desktop.properties")){if(input!=null)result.load(input);}catch(IOException e){throw new UncheckedIOException("Не удалось прочитать конфигурацию OAuth",e);}return result;}
   private static Properties localClients(){
    Properties result=new Properties();String configured=env("ORBITA_OAUTH_CONFIG");
-   try{var path=java.nio.file.Path.of(configured.isBlank()?"orbita-oauth.properties":configured);
+   try{var launcher=DesktopRegistration.sidecar(System.getProperty("jpackage.app-path"));
+    var path=!configured.isBlank()?java.nio.file.Path.of(configured)
+        :launcher!=null?launcher:java.nio.file.Path.of("orbita-oauth.properties");
     if(java.nio.file.Files.isRegularFile(path)&&java.nio.file.Files.size(path)<=65536)
      try(var in=java.nio.file.Files.newInputStream(path)){result.load(in);}
    }catch(IOException|RuntimeException e){/* Do not print paths or credentials; readiness is checked before authorization. */}
@@ -61,7 +63,7 @@ final class CloudOAuth {
   checkCancelled(cancelled);
   if(!c.configured())throw new IOException(c.configurationMessage());
   String verifier=random(),state=random();CompletableFuture<String> result=new CompletableFuture<>();HttpServer callback=HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),c.port),0);var executor=Executors.newVirtualThreadPerTaskExecutor();callback.setExecutor(executor);
-  callback.createContext("/orbita/oauth", exchange->{try(exchange){boolean accepted=false;String value=null;try{if(!exchange.getRequestMethod().equals("GET")||!exchange.getRequestURI().getPath().equals("/orbita/oauth"))throw new IOException();var p=parse(exchange.getRequestURI().getRawQuery());if(!state.equals(p.get("state")))throw new IOException();try{value=code(p,state);accepted=true;}catch(IOException e){result.completeExceptionally(e);}}catch(Exception ignored){}byte[] b=(accepted?"Orbita: authorization complete. Return to the app.":"Orbita: authorization not completed.").getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","text/plain; charset=UTF-8");exchange.getResponseHeaders().set("Cache-Control","no-store");exchange.sendResponseHeaders(accepted?200:400,b.length);if(accepted)result.complete(value);exchange.getResponseBody().write(b);}});
+  callback.createContext("/orbita/oauth", exchange->{try(exchange){boolean accepted=false;String value=null;try{if(!exchange.getRequestMethod().equals("GET")||!exchange.getRequestURI().getPath().equals("/orbita/oauth"))throw new IOException();var p=parse(exchange.getRequestURI().getRawQuery());if(!state.equals(p.get("state")))throw new IOException();try{value=code(p,state);accepted=true;}catch(IOException e){result.completeExceptionally(e);}}catch(Exception ignored){}byte[] b=(accepted?"Орбита получила ответ. Вернитесь в приложение, чтобы проверить результат входа.":"Вход не завершён. Вернитесь в Орбиту и повторите попытку.").getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","text/plain; charset=UTF-8");exchange.getResponseHeaders().set("Cache-Control","no-store");exchange.sendResponseHeaders(accepted?200:400,b.length);try{exchange.getResponseBody().write(b);}finally{if(accepted)result.complete(value);}}});
   callback.start();String redirect="http://127.0.0.1:"+callback.getAddress().getPort()+"/orbita/oauth";
   try{Map<String,String> p=new LinkedHashMap<>(Map.of("client_id",c.clientId,"redirect_uri",redirect,"response_type","code","scope",c.scope(),"state",state,"code_challenge",challenge(verifier),"code_challenge_method","S256"));if(c.provider==Provider.GOOGLE){p.put("access_type","offline");p.put("prompt","consent select_account");}else p.put("force_confirm","yes");open.accept((c.provider==Provider.GOOGLE?"https://accounts.google.com/o/oauth2/v2/auth":"https://oauth.yandex.ru/authorize")+"?"+query(p));String code=awaitCode(result,cancelled);checkCancelled(cancelled);Token token=token(c,Map.of("grant_type","authorization_code","code",code,"code_verifier",verifier,"redirect_uri",redirect),"");checkCancelled(cancelled);return token;}finally{callback.stop(0);executor.shutdownNow();}
  }

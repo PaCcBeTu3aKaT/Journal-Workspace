@@ -44,6 +44,14 @@ final class WorkspaceStore {
     }
     synchronized void reorderPins(List<Path> order)throws IOException{var pins=marks("pin");if(!pins.keySet().equals(new HashSet<>(order)))throw new IOException("Список закреплённых изменился");Map<Path,String> keys=new HashMap<>();for(String k:index.stringPropertyNames())if(k.startsWith("pin.")){Path p=known(k);if(p!=null)keys.put(p,k);}long now=System.currentTimeMillis()-order.size();for(int i=0;i<order.size();i++)index.setProperty("value."+keys.get(order.get(i)),Long.toString(now+i));save();}
     synchronized Map<Path,String> marks(String kind){Map<Path,String> out=new LinkedHashMap<>();for(String k:index.stringPropertyNames())if(k.startsWith(kind+".")){Path p=known(k);if(p!=null)out.put(p,index.getProperty("value."+k,""));}return out;}
+    synchronized List<Path> recentFiles(){
+        return marks("recent").entrySet().stream()
+            .filter(e->!FileOperations.protectedPath(root,e.getKey()) && Files.isRegularFile(e.getKey(),LinkOption.NOFOLLOW_LINKS))
+            .sorted(Comparator.<Map.Entry<Path,String>>comparingLong(e->{
+                try{return Long.parseLong(e.getValue());}catch(NumberFormatException ignored){return Long.MIN_VALUE;}
+            }).reversed().thenComparing(Map.Entry::getKey))
+            .limit(100).map(Map.Entry::getKey).toList();
+    }
     Map<Path,String> tagsForListing(){return tagSnapshot;}
     private void rebuildTagSnapshot(){Map<Path,String> tags=new HashMap<>();for(String k:index.stringPropertyNames())if(k.startsWith("tag.")){Path p=root.resolve(index.getProperty(k)).normalize();if(p.startsWith(root)&&!p.startsWith(root.resolve(".journal")))tags.put(p,index.getProperty("value."+k,""));}tagSnapshot=Map.copyOf(tags);}
     synchronized void save() throws IOException {

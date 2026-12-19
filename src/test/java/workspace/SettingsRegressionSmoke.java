@@ -48,6 +48,18 @@ public final class SettingsRegressionSmoke extends Application {
                 require(control!=null,"Linked account is absent");
                 control.fire();UiAccountCompletionSmoke.pulse(stage);
                 require(stage.getScene().getRoot().lookupAll(".button").stream().anyMatch(x->x instanceof Button b&&"Отвязать".equals(b.getText())),"Unlink action absent");
+                require(stage.getScene().lookup("#reconnect-GOOGLE-primary")==null,"Connected account shows login");
+                var refresh=FxWorkspace.class.getDeclaredMethod("refreshAccountSettings");refresh.setAccessible(true);
+                var connected=new java.util.HashMap<>(drives);drives.clear();refresh.invoke(app);
+                UiAccountCompletionSmoke.pulse(stage);
+                ((ToggleButton)stage.getScene().lookup("#manage-GOOGLE-primary")).fire();
+                UiAccountCompletionSmoke.pulse(stage);
+                require(stage.getScene().lookup("#reconnect-GOOGLE-primary") instanceof Button,"Missing Google reconnect");
+                ((ToggleButton)stage.getScene().lookup("#manage-YANDEX-linked")).fire();
+                UiAccountCompletionSmoke.pulse(stage);
+                require(stage.getScene().lookup("#reconnect-YANDEX-linked") instanceof Button,"Missing Yandex reconnect");
+                drives.putAll(connected);refresh.invoke(app);
+                System.out.println("PASS linked provider reconnect only when disconnected");
                 System.out.println("PASS first Settings opening with managed linked Google/Yandex profile");
                 return null;
             });

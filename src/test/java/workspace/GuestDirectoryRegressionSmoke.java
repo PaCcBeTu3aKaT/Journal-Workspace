@@ -24,6 +24,46 @@ public final class GuestDirectoryRegressionSmoke extends Application {
         boolean down=type!=MouseEvent.MOUSE_RELEASED;
         layer.fireEvent(new MouseEvent(type,scene.getX(),scene.getY(),scene.getX(),scene.getY(),MouseButton.PRIMARY,1,false,shortcut,false,false,down,false,false,false,false,false,new PickResult(layer,x,y)));
     }
+    private static void testRegistration(Stage stage)throws Exception{
+        Path input=Path.of(System.getProperty("user.home"),"registration-fixture.properties");
+        Files.writeString(input,"ORBITA_GOOGLE_CLIENT_ID=fixture\nORBITA_GOOGLE_CLIENT_SECRET=test-only\n");
+        var step=new AtomicInteger();
+        var timer=new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.millis(120),e->{
+            for(var window:List.copyOf(javafx.stage.Window.getWindows())){
+                if(window.getScene()==null||!(window.getScene().getRoot() instanceof DialogPane pane))continue;
+                if(step.get()==0 && "desktop-registration".equals(pane.getId())){
+                    step.incrementAndGet();
+                    ((Button)pane.lookupButton(pane.getButtonTypes().getFirst())).fire();return;
+                }
+                if(step.get()==1 && pane.lookup("#orbita-file-list") instanceof ListView<?> files){
+                    for(int i=0;i<files.getItems().size();i++)if(files.getItems().get(i).toString().contains("registration-fixture.properties")){
+                        files.getSelectionModel().clearAndSelect(i);
+                        step.incrementAndGet();
+                        ((Button)pane.lookupButton(pane.getButtonTypes().getFirst())).fire();return;
+                    }
+                }
+                if(step.get()==2 && pane.lookup("#account-drive-access") instanceof CheckBox access){
+                    if(access.isSelected())step.incrementAndGet();
+                    ((Button)pane.lookupButton(ButtonType.CANCEL)).fire();return;
+                }
+            }
+        }));
+        timer.setCycleCount(35);
+        timer.setOnFinished(e->List.copyOf(javafx.stage.Window.getWindows()).stream()
+            .filter(w->w!=stage && w instanceof Stage).forEach(javafx.stage.Window::hide));
+        String old=System.getProperty("ORBITA_GOOGLE_CLIENT_ID");
+        try{
+            System.setProperty("ORBITA_GOOGLE_CLIENT_ID","fixture-incomplete");
+            timer.play();
+            ((Button)stage.getScene().lookup("#connect-account-GOOGLE")).fire();
+            check(step.get()==3,"Registration picker stopped at "+step.get());
+            check(CloudOAuth.Config.load(CloudOAuth.Provider.GOOGLE,CloudOAuth.Purpose.DRIVE).configured(),"Drive registration not loaded");
+            System.out.println("PASS registration picker, default drive permission, cancel before browser");
+        }finally{
+            timer.stop();DesktopRegistration.clear();Files.deleteIfExists(input);
+            if(old==null)System.clearProperty("ORBITA_GOOGLE_CLIENT_ID");else System.setProperty("ORBITA_GOOGLE_CLIENT_ID",old);
+        }
+    }
     @Override public void start(Stage stage){
         FxWorkspace app=new FxWorkspace();app.start(stage);
         Thread.ofPlatform().start(()->{try{
@@ -45,6 +85,24 @@ public final class GuestDirectoryRegressionSmoke extends Application {
                     var button=stage.getScene().lookup("#connect-account-"+provider.name());
                     check(button instanceof Button b&&b.isVisible()&&!b.isDisabled(),"Missing guest connect action: "+provider);
                 }
+                testRegistration(stage);
+                var history=new ListView<Integer>();
+                for(int i=0;i<80;i++)history.getItems().add(i);
+                var selection=history.getSelectionModel();
+                selection.setSelectionMode(SelectionMode.MULTIPLE);
+                var all=new TreeSet<>(history.getItems());
+                OrbitaFiles.applySelection(selection,all);
+                check(selection.getSelectedIndices().size()==80,"Picker failed to select all");
+                var changes=new AtomicInteger();
+                selection.getSelectedIndices().addListener((ListChangeListener<Integer>)c->changes.incrementAndGet());
+                for(int i=0;i<40;i++)OrbitaFiles.applySelection(selection,all);
+                check(changes.get()==0,"Stationary picker marquee changed selection");
+                OrbitaFiles.applySelection(selection,new TreeSet<>(List.of(2,4,9)));
+                check(selection.getSelectedIndices().equals(List.of(2,4,9)),"Range contraction lost selected rows");
+                OrbitaFiles.applySelection(selection,new TreeSet<>(List.of(2,4,8,9)));
+                check(selection.getSelectedIndices().equals(List.of(2,4,8,9)),"Single addition failed");
+                System.out.println("PASS picker and recent files stable selection, shrink and expand");
+                check(!(boolean)field(app,"busy"),"Cancellation started authorization");
                 check(field(app,"store")==ws,"Guest profile replaced");
                 check(!Files.exists(base.resolve(".accounts")),"Unexpected permanent account link");
                 UiAccountCompletionSmoke.show(app,"Директории");
