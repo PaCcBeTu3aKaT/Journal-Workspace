@@ -7,8 +7,8 @@ public final class PackagedOAuthProbe {
         if(resource==null||!resource.getProtocol().equals("jar"))throw new AssertionError("Expected OAuth configuration inside JAR");
         for(var provider:CloudOAuth.Provider.values())for(var purpose:CloudOAuth.Purpose.values()){
             var config=CloudOAuth.Config.load(provider,purpose);
-            if(!config.configured()&&provider!=CloudOAuth.Provider.GOOGLE)throw new AssertionError("Missing desktop registration: "+provider+" / "+purpose);
-            System.out.println((config.configured()?"PASS packaged configuration: ":"PASS explicit private configuration required: ")+provider+" / "+purpose);
+            if(!config.configured())throw new AssertionError("Missing desktop registration: "+provider+" / "+purpose);
+            System.out.println("PASS packaged configuration: "+provider+" / "+purpose);
         }
         new PackagedOAuthTest().bothProvidersHaveDesktopConfigurationAndGeneratePkceRequests();
         System.out.println("PASS URL and PKCE generation from actual JAR; no live account tested");

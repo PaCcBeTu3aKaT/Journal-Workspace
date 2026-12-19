@@ -16,7 +16,7 @@ class OAuthConfigurationRegressionTest {
             var opened=new AtomicBoolean();
             var error=assertThrows(IOException.class,()->CloudOAuth.authorize(config,url->opened.set(true)));
             assertFalse(opened.get());
-            assertTrue(error.getMessage().contains("orbita-oauth.properties"));
+            assertFalse(error.getMessage().contains("properties"));
         }
     }
     @Test void privateConfigUsesFullPairForIdentityAndDrive()throws Exception{

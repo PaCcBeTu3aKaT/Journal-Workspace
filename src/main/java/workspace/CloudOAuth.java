@@ -29,14 +29,13 @@ final class CloudOAuth {
    }
    if(id.isBlank()){id=packaged.getProperty(prefix+"CLIENT_ID","");secret=packaged.getProperty(prefix+"CLIENT_SECRET","");}
    if(id.isBlank()){id=packaged.getProperty(base+"CLIENT_ID","");secret=packaged.getProperty(base+"CLIENT_SECRET","");}
-   return DesktopRegistration.fallback(new Config(provider,purpose,id.strip(),secret.strip(),provider==Provider.GOOGLE?0:53682));
+   return new Config(provider,purpose,id.strip(),secret.strip(),provider==Provider.GOOGLE?0:53682);
   }
   private static Properties packagedClients(){Properties result=new Properties();try(InputStream input=CloudOAuth.class.getResourceAsStream("/workspace/oauth-desktop.properties")){if(input!=null)result.load(input);}catch(IOException e){throw new UncheckedIOException("Не удалось прочитать конфигурацию OAuth",e);}return result;}
   private static Properties localClients(){
    Properties result=new Properties();String configured=env("ORBITA_OAUTH_CONFIG");
-   try{var launcher=DesktopRegistration.sidecar(System.getProperty("jpackage.app-path"));
-    var path=!configured.isBlank()?java.nio.file.Path.of(configured)
-        :launcher!=null?launcher:java.nio.file.Path.of("orbita-oauth.properties");
+   if(configured.isBlank())return result;
+   try{var path=java.nio.file.Path.of(configured);
     if(java.nio.file.Files.isRegularFile(path)&&java.nio.file.Files.size(path)<=65536)
      try(var in=java.nio.file.Files.newInputStream(path)){result.load(in);}
    }catch(IOException|RuntimeException e){/* Do not print paths or credentials; readiness is checked before authorization. */}
@@ -44,7 +43,7 @@ final class CloudOAuth {
   }
   private static String env(String k){String value=System.getenv(k);return value==null||value.isBlank()?System.getProperty(k,"").strip():value.strip();}
   boolean configured(){return !clientId.isBlank()&&(provider!=Provider.GOOGLE||!clientSecret.isBlank());}
-  String configurationMessage(){return provider==Provider.GOOGLE?"Google: отсутствует полная регистрация приложения. Поместите приватный файл orbita-oauth.properties рядом с RUN_WINDOWS.bat или обратитесь к разработчику.":"OAuth-клиент "+provider.identity+" не зарегистрирован в сборке";}
+  String configurationMessage(){return "В этой сборке вход через "+provider.identity+" недоступен. Установите полную сборку Орбиты или выберите другой способ входа.";}
   String scope(){return provider==Provider.GOOGLE?(purpose==Purpose.IDENTITY?"openid profile email":"openid profile email https://www.googleapis.com/auth/drive"):(purpose==Purpose.IDENTITY?"login:info":"login:info login:email cloud_api:disk.read cloud_api:disk.write cloud_api:disk.info");}
   @Override public String toString(){return provider+" "+purpose;}
  }

@@ -19,6 +19,14 @@ $env:JAVAFX_HOME = Find-Sdk $env:JAVAFX_HOME '^javafx-sdk-27' 'lib\javafx.contro
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 Write-Host "JAVA_HOME: $env:JAVA_HOME"
 if ($env:JAVAFX_HOME) { Write-Host "JAVAFX_HOME: $env:JAVAFX_HOME" }
+if ($Mode -eq "run" -and !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'gradlew.bat')) -and
+    (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'lib') -PathType Container)) {
+    if (!$env:JAVAFX_HOME) { throw 'JavaFX SDK 27 not found. Set JAVAFX_HOME to the SDK directory.' }
+    $fxLib = Join-Path $env:JAVAFX_HOME 'lib'
+    $libraries = Join-Path $PSScriptRoot 'lib\*'
+    & (Join-Path $env:JAVA_HOME 'bin\java.exe') --module-path $fxLib --add-modules 'javafx.controls,javafx.media,jfx.incubator.richtext' '--enable-native-access=javafx.graphics,javafx.media,ALL-UNNAMED' -cp $libraries workspace.Main
+    exit $LASTEXITCODE
+}
 $gradle = Join-Path $PSScriptRoot 'gradlew.bat'
 if ($Mode -eq "package") { & $gradle packageApp } else { & $gradle $Mode }
 exit $LASTEXITCODE

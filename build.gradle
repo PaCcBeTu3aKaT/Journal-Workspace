@@ -8,15 +8,38 @@ version = '0.7.0-alpha-refinement-8-integration-login-selection-fix'
 tasks.named('processResources') {
     inputs.property('orbitaVersion', project.version.toString())
     filesMatching('workspace/build-info.properties') { expand(orbitaVersion: project.version.toString()) }
-    // Private desktop registration is optional and never tracked in Git.
-    def oauthConfig = file('orbita-oauth.properties')
-    if (oauthConfig.isFile()) {
-        inputs.file(oauthConfig)
-        doLast {
-            project.copy {
-                from oauthConfig
-                into new File(tasks.named('processResources').get().destinationDir, 'workspace')
-                rename { 'oauth-desktop.properties' }
+    // Build-time inputs only. Never copy an entire developer properties file into the app.
+    def registration = file(providers.environmentVariable('ORBITA_OAUTH_CONFIG').getOrElse('orbita-oauth.properties'))
+    def keys = ['GOOGLE','YANDEX'].collectMany { provider ->
+        ['','DRIVE_'].collectMany { scope ->
+            ['ID','SECRET'].collect { suffix -> "ORBITA_${provider}_${scope}CLIENT_${suffix}".toString() }
+        }
+    }
+    def overrides = System.getenv().findAll { key, value -> keys.contains(key) && !value.isBlank() }
+    inputs.files(registration.isFile() ? [registration] : []).withPropertyName('desktopRegistration')
+    inputs.property('desktopOverrides', java.security.MessageDigest.getInstance('SHA-256')
+        .digest(overrides.sort().toString().getBytes('UTF-8')).encodeHex().toString())
+    doLast {
+        def config = new Properties()
+        file('src/main/resources/workspace/oauth-desktop.properties').withInputStream { config.load(it) }
+        def local = new Properties()
+        if (registration.isFile()) registration.withInputStream { local.load(it) }
+        [local, overrides].each { source ->
+            keys.findAll { it.endsWith('_ID') }.each { id ->
+                def secret = id.replace('_ID','_SECRET')
+                if (source[id]?.trim()) {
+                    config[id] = source[id].trim()
+                    config[secret] = source[secret]?.trim() ?: ''
+                }
+            }
+        }
+        def target = new File(destinationDir, 'workspace/oauth-desktop.properties')
+        target.withWriter('US-ASCII') { writer ->
+            keys.sort().each { key ->
+                if (config.containsKey(key)) {
+                    if (!(config[key] ==~ /[A-Za-z0-9._~+\/=:-]*/)) throw new GradleException("Invalid registration field $key")
+                    writer.write(key + '=' + config[key] + '\n')
+                }
             }
         }
     }
@@ -68,7 +91,10 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 27
 }
-tasks.withType(Test).configureEach { useJUnitPlatform() }
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    environment = System.getenv().findAll { key, value -> !key.startsWith('ORBITA_') }
+}
 
 // Linux minimal/CI images can start with an ASCII filesystem locale.
 // Force UTF-8 only when the caller supplied no UTF-8 locale on Linux.
@@ -174,7 +200,7 @@ tasks.register('appearanceSmoke', JavaExec) {
 // Native app image: platform-specific launcher with the runtime and JavaFX inside.
 // This is an app folder, not an MSI installer. Build on the target OS.
 tasks.register('packageApp', Exec) {
-    dependsOn installDist
+    dependsOn installDist, 'verifyPackagedOAuth'
     def inputDir = layout.buildDirectory.dir('package-input')
     def outputDir = layout.buildDirectory.dir('package-app')
     def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
@@ -459,6 +485,9 @@ tasks.register('verifyPackagedOAuth', JavaExec) {
     dependsOn jar, testClasses
     classpath = files(tasks.jar.archiveFile, sourceSets.test.output) + configurations.testRuntimeClasspath
     mainClass = 'workspace.PackagedOAuthProbe'
+    workingDir = layout.buildDirectory.dir('oauth-clean').get().asFile
+    doFirst { workingDir.mkdirs() }
+    systemProperty 'user.home', workingDir.absolutePath
     environment = System.getenv().findAll { key, value -> !key.startsWith('ORBITA_') && !(key in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS']) }
 }
 
@@ -672,4 +701,18 @@ tasks.register('guestDirectoryRegressionSmoke', JavaExec) {
     systemProperty 'user.home', home.get().asFile.absolutePath
     systemProperty 'java.util.prefs.userRoot', home.get().asFile.absolutePath
     systemProperty 'jw.demo', 'true'
+}
+
+// Portable distribution for Windows computers with the Java and JavaFX SDKs already installed.
+tasks.register('portableWindows', Zip) {
+    dependsOn 'verifyPackagedOAuth', jar
+    archiveFileName = 'Orbita-0.7.0-Alpha-OAuth-Windows.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    into('Orbita') {
+        from('RUN_WINDOWS.bat', 'RUN_WINDOWS.ps1')
+        into('lib') {
+            from(tasks.jar.archiveFile)
+            from(configurations.runtimeClasspath)
+        }
+    }
 }

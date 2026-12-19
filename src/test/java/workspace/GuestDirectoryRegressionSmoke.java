@@ -25,43 +25,29 @@ public final class GuestDirectoryRegressionSmoke extends Application {
         layer.fireEvent(new MouseEvent(type,scene.getX(),scene.getY(),scene.getX(),scene.getY(),MouseButton.PRIMARY,1,false,shortcut,false,false,down,false,false,false,false,false,new PickResult(layer,x,y)));
     }
     private static void testRegistration(Stage stage)throws Exception{
-        Path input=Path.of(System.getProperty("user.home"),"registration-fixture.properties");
-        Files.writeString(input,"ORBITA_GOOGLE_CLIENT_ID=fixture\nORBITA_GOOGLE_CLIENT_SECRET=test-only\n");
-        var step=new AtomicInteger();
         var timer=new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.millis(120),e->{
             for(var window:List.copyOf(javafx.stage.Window.getWindows())){
                 if(window.getScene()==null||!(window.getScene().getRoot() instanceof DialogPane pane))continue;
-                if(step.get()==0 && "desktop-registration".equals(pane.getId())){
-                    step.incrementAndGet();
-                    ((Button)pane.lookupButton(pane.getButtonTypes().getFirst())).fire();return;
-                }
-                if(step.get()==1 && pane.lookup("#orbita-file-list") instanceof ListView<?> files){
-                    for(int i=0;i<files.getItems().size();i++)if(files.getItems().get(i).toString().contains("registration-fixture.properties")){
-                        files.getSelectionModel().clearAndSelect(i);
-                        step.incrementAndGet();
-                        ((Button)pane.lookupButton(pane.getButtonTypes().getFirst())).fire();return;
-                    }
-                }
-                if(step.get()==2 && pane.lookup("#account-drive-access") instanceof CheckBox access){
-                    if(access.isSelected())step.incrementAndGet();
-                    ((Button)pane.lookupButton(ButtonType.CANCEL)).fire();return;
-                }
+                if(pane.lookup("#account-drive-access") instanceof CheckBox access && access.isSelected())
+                    stage.getProperties().put("drive-default",true);
+                if(pane.getButtonTypes().contains(ButtonType.CANCEL))((Button)pane.lookupButton(ButtonType.CANCEL)).fire();
             }
         }));
         timer.setCycleCount(35);
         timer.setOnFinished(e->List.copyOf(javafx.stage.Window.getWindows()).stream()
             .filter(w->w!=stage && w instanceof Stage).forEach(javafx.stage.Window::hide));
-        String old=System.getProperty("ORBITA_GOOGLE_CLIENT_ID");
+        String old=System.getProperty("ORBITA_GOOGLE_CLIENT_ID"),secret=System.getProperty("ORBITA_GOOGLE_CLIENT_SECRET");
         try{
-            System.setProperty("ORBITA_GOOGLE_CLIENT_ID","fixture-incomplete");
+            System.setProperty("ORBITA_GOOGLE_CLIENT_ID","fixture");
+            System.setProperty("ORBITA_GOOGLE_CLIENT_SECRET","fixture-secret");
             timer.play();
             ((Button)stage.getScene().lookup("#connect-account-GOOGLE")).fire();
-            check(step.get()==3,"Registration picker stopped at "+step.get());
-            check(CloudOAuth.Config.load(CloudOAuth.Provider.GOOGLE,CloudOAuth.Purpose.DRIVE).configured(),"Drive registration not loaded");
-            System.out.println("PASS registration picker, default drive permission, cancel before browser");
+            check(Boolean.TRUE.equals(stage.getProperties().remove("drive-default")),"Expected drive consent without a file picker");
+            System.out.println("PASS direct provider consent, default drive permission, cancel before browser");
         }finally{
-            timer.stop();DesktopRegistration.clear();Files.deleteIfExists(input);
+            timer.stop();
             if(old==null)System.clearProperty("ORBITA_GOOGLE_CLIENT_ID");else System.setProperty("ORBITA_GOOGLE_CLIENT_ID",old);
+            if(secret==null)System.clearProperty("ORBITA_GOOGLE_CLIENT_SECRET");else System.setProperty("ORBITA_GOOGLE_CLIENT_SECRET",secret);
         }
     }
     @Override public void start(Stage stage){
